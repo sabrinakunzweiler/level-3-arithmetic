@@ -22,7 +22,7 @@ from sage.matrix.constructor import Matrix
 from sage.modules.free_module_element import vector
 from sage.schemes.projective.projective_subscheme import AlgebraicScheme_subscheme_projective
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
-from sage.all import GF, ZZ, factor
+from sage.all import GF, ZZ, factor, inverse_mod
 
 from hessian_arithmetic_dim1 import EllipticCurveHessianForm
 
@@ -758,9 +758,94 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
             # addition matrix
             self._add_M = Matrix(self.base_ring(), [[c5,c1,c6,c7],[c1,c0,c2,c3],[c6,c2,c10,c11],[c7,c3,c11,c15]])
     
-            # assert not self._add_M.is_zero()            
-            
+            # assert not self._add_M.is_zero()
+
             return self._add_M
+
+    def _cubical_s_form(self):
+        """
+        The linear form s (as a vector of 9 coefficients) such that, on affine
+        lifts, the addition law satisfies F(P~, Q~) = s(P-Q~) * (P+Q~)_cubical.
+
+        It is determined by F(R~, 0~) = s(R~) * R~, and fitted here by linear
+        algebra on random points (each point is also checked for this
+        proportionality). See the cubical arithmetic section of
+        AbelianSurfaceHessianPoint.
+        """
+        try:
+            return self._s_form
+        except AttributeError:
+            pass
+        K = self._base_ring
+        O = self.zero()
+        rows, vals = [], []
+        while not rows or Matrix(K, rows).rank() < 9:
+            R = self.random_point()
+            f, r = R._raw_add(O), R._coords
+            ratios = {f[i] / r[i] for i in range(9) if r[i] != 0}
+            if len(ratios) != 1:
+                raise ValueError("F(R, 0) is not proportional to R")
+            rows.append(list(r))
+            vals.append(ratios.pop())
+        s = Matrix(K, rows).solve_right(vector(K, vals))
+        assert Matrix(K, rows) * s == vector(K, vals)
+        self._s_form = s
+        return s
+
+    def _conjectural_s_form(self):
+        """
+        Closed form of the linear form s for the addition law given by
+        :meth:`addition_matrix` (i.e. for non-product surfaces):
+
+            s(X) = c(t) * X00,
+
+            c(t) = t0^4 Pi + 2 t0 Pi sum_{i=1}^4 t_i^3
+                   - t0^2 sum_{1 <= i < j <= 4} t_i^3 t_j^3 - 3 Pi^2,
+
+        where (t0, ..., t4) = short_zero() and Pi = t1 t2 t3 t4. Hence
+        s(0~) = t0 * c(t).
+
+        Conjectural: c(t) was obtained by reducing modulo the theta-null relation
+        and checked against :meth:`_cubical_s_form` on random Jacobians.
+        Returns the scalar c(t).
+        """
+        try:
+            return self._conj_c
+        except AttributeError:
+            pass
+        t0, t1, t2, t3, t4 = self.short_zero()
+        Pi = t1*t2*t3*t4
+        u = [t1**3, t2**3, t3**3, t4**3]
+        sigma1 = sum(u)
+        sigma2 = sum(u[i]*u[j] for i in range(4) for j in range(i+1, 4))
+        c = t0**4*Pi + 2*t0*Pi*sigma1 - t0**2*sigma2 - 3*Pi**2
+        self._conj_c = c
+        return c
+
+    def _cubical_s(self, P):
+        """
+        Evaluate the linear form s at the lift P~.
+
+        On non-product surfaces this uses the closed form
+        :meth:`_conjectural_s_form`, s(P~) = c(t) * X00(P~). On products (where
+        the addition law is the explicit Segre formula), or if the closed form
+        fails a cheap consistency check, it falls back to the fitted form
+        :meth:`_cubical_s_form`.
+        """
+        if not self.is_product():
+            try:
+                c = self._conj_c_checked
+            except AttributeError:
+                c = self._conjectural_s_form()
+                # cheap check: F(0~, 0~) = s(0~) * 0~ = c * t0 * 0~
+                O = self.zero()
+                F00 = O._raw_add(O)
+                if c == 0 or F00 != [c * O._coords[0] * x for x in O._coords]:
+                    c = None
+                self._conj_c_checked = c
+            if c is not None:
+                return c * P._coords[0]
+        return self._cubical_s_form() * vector(self._base_ring, P._coords)
 
     def canonical_basis(self):
         """
@@ -821,7 +906,7 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
                 return F3(2)
 
             def _profile_vec(Q):
-                return vector(F3, [_dlog3(v) for v in Q.tate_profile(3)])
+                return vector(F3, [_dlog3(v) for v in Q.tate_profile(self.canonical_basis(), 3)])
 
             # Sample random points until their profile matrix has rank 4 over GF(3)
             basis_pts = []
@@ -837,10 +922,11 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
             M = Matrix(F3, M_rows)
 
             # Solve all four targets go
-            targets = Matrix(F3, [[0, 0, 1, 0],                 # corresponds to P1
-                                  [0, 0, 0, 1],                 # corresponds to P2
-                                  [2, 0, 0, 0],                 # corresponds to Q1
-                                  [0, 2, 0, 0]])                # corresponds to Q2
+            # (profiles in the orientation of tate_profile, which agrees with Sage)
+            targets = Matrix(F3, [[0, 0, 2, 0],                 # corresponds to P1
+                                  [0, 0, 0, 2],                 # corresponds to P2
+                                  [1, 0, 0, 0],                 # corresponds to Q1
+                                  [0, 1, 0, 0]])                # corresponds to Q2
             all_coeffs = M.solve_left(targets)
 
             # now take the correct linear combinations to find actual points above our targets
@@ -888,10 +974,13 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         profiles span `(Z/3Z)^4`, then takes the unique linear combination
         whose profile matches the one that characterises points above P::
 
-            above P1  <->  [1,    1, om,    1]   (log: [0, 0, 1, 0])
-            above P2  <->  [1,    1,  1,   om]   (log: [0, 0, 0, 1])
-            above Q1  <->  [om^2, 1,  1,    1]   (log: [2, 0, 0, 0])
-            above Q2  <->  [1, om^2,  1,    1]   (log: [0, 2, 0, 0])
+            above P1  <->  [1,    1, om^2,  1]   (log: [0, 0, 2, 0])
+            above P2  <->  [1,    1,  1, om^2]   (log: [0, 0, 0, 2])
+            above Q1  <->  [om,   1,  1,    1]   (log: [1, 0, 0, 0])
+            above Q2  <->  [1,   om,  1,    1]   (log: [0, 1, 0, 0])
+
+        (profiles as returned by ``tate_profile(canonical_basis(), 3)``,
+        whose orientation agrees with Sage's Tate pairing)
 
         INPUT:
 
@@ -908,10 +997,10 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         P1, P2, Q1, Q2 = self.canonical_basis()
         omega = self._omega
 
-        if   P == P1: target_log = [0, 0, 1, 0]
-        elif P == P2: target_log = [0, 0, 0, 1]
-        elif P == Q1: target_log = [2, 0, 0, 0]
-        elif P == Q2: target_log = [0, 2, 0, 0]
+        if   P == P1: target_log = [0, 0, 2, 0]
+        elif P == P2: target_log = [0, 0, 0, 2]
+        elif P == Q1: target_log = [1, 0, 0, 0]
+        elif P == Q2: target_log = [0, 1, 0, 0]
         else:
             raise ValueError(
                 "P must be one of the canonical 3-torsion basis elements P1, P2, Q1, Q2"
@@ -925,7 +1014,7 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
             return F3(2)
 
         def _profile_vec(Q):
-            return vector(F3, [_dlog3(v) for v in Q.tate_profile(3)])
+            return vector(F3, [_dlog3(v) for v in Q.tate_profile(self.canonical_basis(), 3)])
 
         # Sample random points until their profile matrix has rank 4 over GF(3)
         basis_pts = []
@@ -1266,8 +1355,49 @@ class AbelianSurfaceHessianPoint(SageObject):
         return P
 
     # -----------------------------------------------------------------------
-    # Cubical Tate pairing and profile
+    # Cubical arithmetic and n-pairings
     # -----------------------------------------------------------------------
+    #
+    # References: Robert, "Fast pairings via biextensions and cubical
+    # arithmetic" (ePrint 2024/517); Pope-Reijnders-Robert-Sferlazza-Smith,
+    # "Simpler and faster pairings from the Montgomery ladder" (ePrint 2025/672).
+    # See literature/context.md.
+    #
+    # The coordinates x_ij are sections of L = 3*Theta, so the affine lift of a
+    # point (its coordinate tuple exactly as stored, NOT normalised) is a
+    # cubical point P~ for L. The neutral lift 0~ is ``self._parent.zero()``.
+    #
+    # Let F be the addition law of bidegree (2,2) (:meth:`_raw_add`). By the
+    # theorem of the square there is a linear form s with, exactly on lifts,
+    #
+    #       F(P~, Q~) = s(P-Q~) * (P+Q~)_cubical,
+    #
+    # and F(R~, 0~) = s(R~) * R~ determines s. On Jacobians s(X) = c(t) * X00 with
+    # c(t) an explicit polynomial in the theta-null (``_conjectural_s_form``);
+    # ``_cubical_s_form`` fits s from random points and is used as a back-up
+    # (and on products). Hence
+    #
+    #       cubical_add:  P+Q~ = F(P~, Q~) / s(P-Q~)
+    #       cubical_dbl:  2P~  = F(P~, P~) / s(0~).
+    #
+    # When s vanishes we conjugate by the theta-group action M_T of a
+    # 3-torsion point T (Robert, Lemma 4.12):
+    #       P+Q~ = M_T^{-1} F(M_T P~, Q~) / s(M_T (P-Q~)).
+    #
+    # Pairings (Robert Thm 4.19 / Alg 4.3, 4.4; PRRSS Section 5): for Q in A[n],
+    # write ell = n if 3 does not divide n, and ell = n/3 otherwise. A cubical
+    # ladder gives ell*Q~ and ell*Q+X~.
+    #   * 3 does not divide n:  ell*Q~ = l0 * 0~,  ell*Q+X~ = l1 * X~, and
+    #     l1/l0 is the Tate pairing of 3*Theta, i.e. e_n(Q,X)^3; we return its
+    #     (3^-1 mod n)-th power.
+    #   * 3 | n:  T0 = ell*Q is 3-torsion; translate both outputs by -T0 (theta
+    #     group). Then l1/l0 is correct modulo ell-th powers, and the factor
+    #     (Z(Q~) Z(X~) / (Z(Q+X~) Z(0~)))^ell, for a linear form Z with divisor
+    #     3*(rational divisor), makes it correct modulo n-th powers
+    #     (Robert Rem 2.11, Porism 4.25). Z is ZZZ, composed with a 3-torsion
+    #     translation if needed so that it does not vanish on the points used.
+    # The Weil pairing is the ratio of the two Tate pairings computed with the
+    # same lifts P~, Q~, P+Q~; the correction factors then cancel.
 
     def ZZZ(self):
         """
@@ -1278,93 +1408,210 @@ class AbelianSurfaceHessianPoint(SageObject):
             d0*x00 + d1*(x01 + x02) + d2*(x10 + x20) + d3*(x11 + x22) + d4*(x12 + x21)
 
         where ``(d0,...,d4)`` are the surface constants stored in
-        ``self._parent._d``.
+        ``self._parent._d``. Its divisor is 3 times a rational symmetric theta
+        divisor (on a product it is the product of the two flex tangents at
+        the neutral point), which is what the Tate pairing normalisation for
+        3 | n requires.
         """
         x0, x1, x2, x3, x4, x5, x6, x7, x8 = self._coords
         d0, d1, d2, d3, d4 = self._parent._d
         return d0*x0 + d1*x1 + d1*x2 + d2*x3 + d3*x4 + d4*x5 + d2*x6 + d4*x7 + d3*x8
 
-    def tate_pairing_P1(self):
+    def _raw_add(self, other):
         """
-        Compute the cubical Tate pairing of ``self`` with ``P1``.
+        The addition law F(self, other) of bidegree (2,2), evaluated on the
+        affine lifts without any shortcut or normalisation. Returns a list.
+        """
+        parent = self._parent
+        if parent.is_product():
+            A0, A1, A2, A3, A4, A5, A6, A7, A8 = self._coords
+            B0, B1, B2, B3, B4, B5, B6, B7, B8 = other._coords
+            return [A4*A8*B0**2 - A3*A6*B1*B2 - A1*A2*B3*B6 + A0**2*B4*B8,
+                    -A5*A8*B0*B1 + A3*A7*B2**2 + A2**2*B3*B7 - A0*A1*B5*B8,
+                    A3*A8*B1**2 - A4*A7*B0*B2 - A0*A2*B4*B7 + A1**2*B3*B8,
+                    -A7*A8*B0*B3 + A6**2*B1*B5 + A1*A5*B6**2 - A0*A3*B7*B8,
+                    A8**2*B0*B4 - A6*A7*B2*B5 - A2*A5*B6*B7 + A0*A4*B8**2,
+                    -A6*A8*B1*B4 + A7**2*B0*B5 + A0*A5*B7**2 - A1*A4*B6*B8,
+                    A1*A8*B3**2 - A0*A6*B4*B5 - A4*A5*B0*B6 + A3**2*B1*B8,
+                    -A2*A8*B3*B4 + A0*A7*B5**2 + A5**2*B0*B7 - A3*A4*B2*B8,
+                    A0*A8*B4**2 - A1*A7*B3*B5 - A3*A5*B1*B7 + A4**2*B0*B8]
+        mat = parent.addition_matrix()
+        if mat.is_zero():
+            raise NotImplementedError("no addition law for reducible, non-product surfaces")
+        vec1, vec2 = self.vector_form(), other.vector_form()
+        return [vec2[i] * mat * vec1[i] for i in range(9)]
 
-        The formula is::
+    def _translate(self, t):
+        """
+        Theta-group action M_T on the affine lift, for the 3-torsion point
+        T = a*P1 + b*P2 + c*Q1 + d*Q2, where t = (a, b, c, d).
+        """
+        P = self
+        for op, n in zip((AbelianSurfaceHessianPoint._add_P1, AbelianSurfaceHessianPoint._add_P2,
+                          AbelianSurfaceHessianPoint._add_Q1, AbelianSurfaceHessianPoint._add_Q2), t):
+            for _ in range(n % 3):
+                P = op(P)
+        return P
 
-            Z(M_{P1} · Q~) · Z(0~) / (Z(M_{P1} · 0~) · Z(Q~))
+    def _untranslate(self, t):
+        """
+        Inverse of :meth:`_translate`: the action M_T^{-1}, a lift of the
+        translation by -T.
+        """
+        P = self
+        ops = (AbelianSurfaceHessianPoint._add_P1, AbelianSurfaceHessianPoint._add_P2,
+               AbelianSurfaceHessianPoint._add_Q1, AbelianSurfaceHessianPoint._add_Q2)
+        for op, n in reversed(list(zip(ops, t))):
+            for _ in range((-n) % 3):
+                P = op(P)
+        return P
 
-        where ``Z`` is the theta-null linear form :meth:`ZZZ`, ``M_{P1}``
-        denotes translation by P1, and ``Q~ = self``.
+    def _three_torsion_index(self):
+        """
+        For a 3-torsion point self, return t = (a, b, c, d) such that
+        self = a*P1 + b*P2 + c*Q1 + d*Q2 (canonical basis), i.e. such that
+        self equals ``zero()._translate(t)`` projectively.
         """
         O = self._parent.zero()
-        return (self._add_P1().ZZZ() * O.ZZZ()) / (O._add_P1().ZZZ() * self.ZZZ())
+        for t in product(range(3), repeat=4):
+            if O._translate(t) == self:
+                return t
+        raise ValueError("the point is not 3-torsion")
 
-    def tate_pairing_P2(self):
+    def get_ratio(self, other):
         """
-        Compute the cubical Tate pairing of ``self`` with ``P2``.
+        Return lambda such that self~ = lambda * other~ exactly as affine lifts.
+        Raises an error if the points are not projectively equal.
         """
-        O = self._parent.zero()
-        return (self._add_P2().ZZZ() * O.ZZZ()) / (O._add_P2().ZZZ() * self.ZZZ())
+        lam = None
+        for a, b in zip(self._coords, other._coords):
+            if b == 0:
+                if a != 0:
+                    raise ValueError("points are not projectively equal")
+                continue
+            if lam is None:
+                lam = a / b
+            elif a != lam * b:
+                raise ValueError("points are not projectively equal")
+        return lam
 
-    def tate_pairing_Q1(self):
+    def cubical_add(self, other, diff):
         """
-        Compute the cubical Tate pairing of ``self`` with ``Q1``.
+        Cubical differential addition: return the cubical point self+other~,
+        given the cubical points self~, other~ and diff~ = self-other~.
         """
-        O = self._parent.zero()
-        return (self._add_Q1().ZZZ() * O.ZZZ()) / (O._add_Q1().ZZZ() * self.ZZZ())
+        parent = self._parent
+        sv = parent._cubical_s(diff)
+        if sv != 0:
+            return parent([c / sv for c in self._raw_add(other)], check=False)
+        for t in product(range(3), repeat=4):
+            if t == (0, 0, 0, 0):
+                continue
+            sv = parent._cubical_s(diff._translate(t))
+            if sv != 0:
+                R = parent([c / sv for c in self._translate(t)._raw_add(other)], check=False)
+                return R._untranslate(t)
+        raise ValueError("s vanishes on all 3-torsion translates of the difference")
 
-    def tate_pairing_Q2(self):
+    def cubical_dbl(self):
         """
-        Compute the cubical Tate pairing of ``self`` with ``Q2``.
+        Cubical doubling: return 2*self~ = cubical_add(self~, self~, 0~).
         """
-        O = self._parent.zero()
-        return (self._add_Q2().ZZZ() * O.ZZZ()) / (O._add_Q2().ZZZ() * self.ZZZ())
+        return self.cubical_add(self, self._parent.zero())
 
-    def reduced_tate_P1(self):
+    def _cubical_ladder(self, X, PX, n):
         """
-        Return the reduced Tate pairing of ``self`` with ``P1``,
-        i.e. :meth:`tate_pairing_P1` raised to the power ``(q-1)/3``
-        where ``q`` is the cardinality of the base field.
+        Cubical three-point ladder (Robert, Algorithm 4.2).
+
+        INPUT: self = P~, X~, PX~ = P+X~ and an integer n >= 1.
+        OUTPUT: the cubical points (n*P~, n*P+X~).
+
+        Invariant: (R0, R1, S) = (k*P~, (k+1)*P~, (k+1)*P+X~); the bits of
+        n-1 are processed from the top.
+        """
+        assert n >= 1
+        P = self
+        R0, R1, S = self._parent.zero(), P, PX
+        for bit in ZZ(n - 1).bits()[::-1] if n > 1 else []:
+            if bit == 0:
+                R0, R1, S = R0.cubical_dbl(), R1.cubical_add(R0, P), S.cubical_add(R0, PX)
+            else:
+                R0, R1, S = R1.cubical_add(R0, P), R1.cubical_dbl(), S.cubical_add(R1, X)
+        return R1, S
+
+    def _cubical_tate(self, Q, QX, n):
+        """
+        Non-reduced Tate monodromy of Q (n-torsion) against X = self, computed
+        with the given lifts Q~, X~ = self~ and QX~ = Q+X~.
+
+        Returns the Tate pairing of 3*Theta, i.e. e_n(Q, X)^3, if 3 does not
+        divide n, and e_n(Q, X) itself if 3 | n.
+        """
+        parent = self._parent
+        O = parent.zero()
+        X = self
+        if n % 3 != 0:
+            nQ, nQX = Q._cubical_ladder(X, QX, n)
+            return nQX.get_ratio(X) / nQ.get_ratio(O)
+
+        ell = n // 3
+        lQ, lQX = Q._cubical_ladder(X, QX, ell)
+        t = lQ._three_torsion_index()                   # T0 = ell*Q in A[3]
+        lam0 = lQ._untranslate(t).get_ratio(O)          # (-T0) . ell*Q~   = lam0 * 0~
+        lam1 = lQX._untranslate(t).get_ratio(X)         # (-T0) . ell*Q+X~ = lam1 * X~
+
+        # normalisation with a form Z = ZZZ o M_T of divisor 3*(rational divisor)
+        for t in product(range(3), repeat=4):
+            Z = [R._translate(t).ZZZ() for R in (Q, X, QX, O)]
+            if all(z != 0 for z in Z):
+                return lam1 / lam0 * (Z[0] * Z[1] / (Z[2] * Z[3]))**ell
+        raise ValueError("no suitable normalising form found")
+
+    def tate_pairing(self, Q, n, QX=None):
+        """
+        Non-reduced Tate pairing e_n(Q, self) of a rational point Q of order
+        dividing n against self, as a representative in Fq^* / (Fq^*)^n.
+
+        Computed with cubical arithmetic on the level-3 coordinates.
+        Optionally, the sum ``QX = Q + self`` can be supplied (any lift).
+        """
+        if QX is None:
+            QX = Q + self
+        e = self._cubical_tate(Q, QX, n)
+        if n % 3 != 0:
+            e = e ** ZZ(inverse_mod(3, n))           # e_n^3 -> e_n
+        return e
+
+    def reduced_tate_pairing(self, Q, n):
+        """
+        Reduced Tate pairing e_n(Q, self)^((q-1)/n), an n-th root of unity.
         """
         q = self._parent._base_ring.cardinality()
-        return self.tate_pairing_P1() ** ((q - 1) // 3)
+        assert (q - 1) % n == 0, "mu_n is not contained in the base field"
+        return self.tate_pairing(Q, n) ** ((q - 1) // n)
 
-    def reduced_tate_P2(self):
+    def tate_profile(self, B, n):
         """
-        Return the reduced Tate pairing of ``self`` with ``P2``.
-        """
-        q = self._parent._base_ring.cardinality()
-        return self.tate_pairing_P2() ** ((q - 1) // 3)
+        Return the Tate profile of self with respect to a list B of rational
+        points of order dividing n (typically a basis of A[n](Fq)):
 
-    def reduced_tate_Q1(self):
+            [e_n(T, self) reduced, for T in B].
         """
-        Return the reduced Tate pairing of ``self`` with ``Q1``.
-        """
-        q = self._parent._base_ring.cardinality()
-        return self.tate_pairing_Q1() ** ((q - 1) // 3)
+        return [self.reduced_tate_pairing(T, n) for T in B]
 
-    def reduced_tate_Q2(self):
+    def weil_pairing(self, Q, n):
         """
-        Return the reduced Tate pairing of ``self`` with ``Q2``.
+        Weil pairing e_n(self, Q) for self, Q in A[n], as the ratio of two
+        cubical Tate pairings computed with the same lifts of self, Q and
+        self + Q (Robert, Algorithm 4.3).
         """
-        q = self._parent._base_ring.cardinality()
-        return self.tate_pairing_Q2() ** ((q - 1) // 3)
-
-    def tate_profile(self, ell):
-        """
-        Return the Tate profile of ``self`` at prime ``ell``.
-
-        The Tate profile is the list of reduced Tate pairings with the
-        four canonical basis elements ``(P1, P2, Q1, Q2)`` of ``A[ell]``::
-
-            [<self, P1>, <self, P2>, <self, Q1>, <self, Q2>]
-
-        Only ``ell = 3`` is currently implemented; any other value raises
-        :class:`NotImplementedError`.
-        """
-        if ell != 3:
-            raise NotImplementedError(f"tate_profile is not implemented for ell={ell}")
-        return [self.reduced_tate_P1(), self.reduced_tate_P2(),
-                self.reduced_tate_Q1(), self.reduced_tate_Q2()]
+        P = self
+        PQ = P + Q
+        e = Q._cubical_tate(P, PQ, n) / P._cubical_tate(Q, PQ, n)
+        if n % 3 != 0:
+            e = e ** ZZ(inverse_mod(3, n))
+        assert e ** n == 1, "Weil pairing is not an n-th root of unity"
+        return e
 
     def normalize(self):
         for xi in self._coords:

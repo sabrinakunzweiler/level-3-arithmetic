@@ -75,24 +75,29 @@ assert (p+1)*P == H.zero()
 
 # we can recreate the canonical basis
 P1, P2, Q1, Q2 = H.canonical_basis()
+basis3 = [P1, P2, Q1, Q2]
 
 
 # these should be the weil pairings on our symplectic basis
 # and this verifies that indeed we get a symplectic basis
 # which is a good sign!
-assert (Q1.tate_pairing_P1() / P1.tate_pairing_Q1() == om)
-assert (Q2.tate_pairing_P1() / P1.tate_pairing_Q2() ==  1)
-assert (Q2.tate_pairing_P2() / P2.tate_pairing_Q2() == om)
-assert (Q1.tate_pairing_P2() / P2.tate_pairing_Q1() ==  1)
+# (weil_pairing is the ratio of two cubical Tate pairings, see
+#  Examples/Example_weil-pairings.sage for general n)
+assert P1.weil_pairing(Q1, 3) == om^2
+assert P1.weil_pairing(Q2, 3) == 1
+assert P2.weil_pairing(Q2, 3) == om^2
+assert P2.weil_pairing(Q1, 3) == 1
+assert P1.weil_pairing(P2, 3) == 1
+assert Q1.weil_pairing(Q2, 3) == 1
 print("symplicity check is OK")
 
 # what are some other ways in which we could verify the pairing?
 # triviality of the Tate pairing should check divisibility by [3] on A(Fq)
 # so at least P1, P2, Q1, Q2 should have a trivial profile...
-assert P1.tate_profile(3) == [1, 1, 1, 1]
-assert P2.tate_profile(3) == [1, 1, 1, 1]
-assert Q1.tate_profile(3) == [1, 1, 1, 1]
-assert Q2.tate_profile(3) == [1, 1, 1, 1]
+assert P1.tate_profile(basis3, 3) == [1, 1, 1, 1]
+assert P2.tate_profile(basis3, 3) == [1, 1, 1, 1]
+assert Q1.tate_profile(basis3, 3) == [1, 1, 1, 1]
+assert Q2.tate_profile(basis3, 3) == [1, 1, 1, 1]
 print("trivial profile check is OK")
 
 ## lets try bilinearity
@@ -100,7 +105,7 @@ score = 0
 for i in range(10):
     Q = H.random_point()
     R = H.random_point()
-    if Q.reduced_tate_P1() * R.reduced_tate_P1() == (Q+R).reduced_tate_P1():
+    if Q.reduced_tate_pairing(P1, 3) * R.reduced_tate_pairing(P1, 3) == (Q+R).reduced_tate_pairing(P1, 3):
         score += 1
 
 if score == 10:
@@ -109,19 +114,19 @@ if score == 10:
 ## a nice tool to check divisibility
 for i in range(10):
     Q = H.random_point()
-    if Q.tate_profile(3) == [1, 1, 1, 1]:
+    if Q.tate_profile(basis3, 3) == [1, 1, 1, 1]:
         assert (((p+1) // 3)*Q).is_zero()
     else:
-        assert (3*Q).tate_profile(3) == [1, 1, 1, 1]
+        assert (3*Q).tate_profile(basis3, 3) == [1, 1, 1, 1]
 print("divisibility is checked!")
 
 
 # efficiently sample a point above any canonical 3-torsion basis element
 R = H.sample_above(P1)
-print(f"R has profile {R.tate_profile(3)}")
+print(f"R has profile {R.tate_profile(basis3, 3)}")
 print(f"R is above P1: {((p+1) // 3)*R == P1}")
 
-# above P1 <--> [   1,    1, om,  1]
-# above P2 <--> [   1,    1,  1, om]
-# above Q1 <--> [om^2,    1,  1,  1]
-# above Q2 <--> [   1, om^2,  1,  1]
+# above P1 <--> [ 1,  1, om^2,    1]
+# above P2 <--> [ 1,  1,    1, om^2]
+# above Q1 <--> [om,  1,    1,    1]
+# above Q2 <--> [ 1, om,    1,    1]
