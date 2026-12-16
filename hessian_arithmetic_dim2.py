@@ -1628,6 +1628,44 @@ class AbelianSurfaceHessianPoint(SageObject):
 
         return res
 
+    def relative_lift(self, P, PT=None):
+        """
+        Excellent lift relative to P~ and self~, with self = T of order ell and
+        self~ assumed excellent.
+
+        Returns the lift P+T~ of P+T characterised by
+
+            P~ + ell*T~ = P~          (exactly, as affine lifts)
+
+        NOTE we normalise `P~ + ell*T~`, computed by the cubical three-point ladder
+        from T~, P~ and P+T~.  
+        Rescaling P+T~ by mu scales P~ + ell*T~ by mu**ell, so the correction is an
+        ell-th root, not the ell**2-th root of `excellent_lift`.
+
+        WARNING: this degenerates if P lies in <T>.
+        """
+        ell = self.order()
+        OO = self._parent.zero()
+        assert self.cLADDER(ell)._coords == OO._coords, "self~ is not an excellent lift"
+
+        if PT is None:
+            PT = self + P
+
+        # lam = P~ / (P~ + ell*T~)
+        lam = P.get_ratio(self.cubical_three_point_ladder(P, PT, ell)[1])
+        try:
+            mu = lam.nth_root(ell)
+        except ValueError:
+            raise ValueError(
+                "no excellent lift over this field: lambda = {} has no {}-th root in {}"
+                .format(lam, ell, self._parent.base_ring())
+            )
+        res = PT.scale(mu)
+
+        # verify: P~ + ell*T~ = P~
+        assert self.cubical_three_point_ladder(P, res, ell)[1]._coords == P._coords
+        return res
+
 
     ### PAIRINGS
 

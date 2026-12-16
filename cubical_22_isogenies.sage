@@ -225,7 +225,8 @@ def cubical_22(X, ker):
     multiplication_by_m(m).
     """
 
-    # for now just for evaluation of zero
+    # for now just for evaluation of zero, but relative_lift is implemented
+    # for later, when X != 0
     if X != S.J.zero():
         raise NotImplementedError("still need to do point eval")
 
@@ -238,9 +239,10 @@ def cubical_22(X, ker):
     assert K2.cubical_dbl()._coords == S.J.zero()._coords
     assert K3.cubical_dbl()._coords == S.J.zero()._coords
 
-    prod1 = S.J.zero().coordinate_product(K1)
-    prod2 = K2.coordinate_product(K3)
-    res = [prod1[i] + prod2[i] for i in range(9)]
+    ker = [S.J.zero(), K1, K2, K3]
+
+    # following info from the slides?
+    res = [sum([K[i]**2 for K in ker]) for i in range(9)]
 
     return res
 
@@ -274,5 +276,19 @@ if __name__ == "__main__":
     S = setup()
     check_setup(S)
     K1 = S.kernel[0]
+
+    # excellent lift: cubical [n]~K = ~0
     K1 = K1.excellent_lift()
+
+    # relative lift (P + K1) relative to P and K1
+    P = ((p+1) // 5)*S.J.random_point()
+    K1.relative_lift(P)
+
+
+    Z1 = S.JJ.zero()
+    Z2 = cubical_22(S.J.zero(), S.kernel)
+
+    for i in range(9):
+        print(Z1[i]/Z2[i])
+    
     # test_formula(5, S=S)
