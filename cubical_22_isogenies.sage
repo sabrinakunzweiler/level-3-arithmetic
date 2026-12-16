@@ -227,19 +227,19 @@ def cubical_22(X, ker):
 
     # for now just for evaluation of zero, but relative_lift is implemented
     # for later, when X != 0
-    if X != S.J.zero():
+    if not X.is_zero():
         raise NotImplementedError("still need to do point eval")
 
     # take excellent lifts w.r.t. ~0 for our ker points
-    K1 = S.kernel[0].excellent_lift()
-    K2 = S.kernel[0].excellent_lift()
+    K1 = ker[0].excellent_lift()
+    K2 = ker[1].excellent_lift()
     K3 = (K1 + K2).excellent_lift()
     
-    assert K1.cubical_dbl()._coords == S.J.zero()._coords
-    assert K2.cubical_dbl()._coords == S.J.zero()._coords
-    assert K3.cubical_dbl()._coords == S.J.zero()._coords
+    assert K1.cubical_dbl()._coords == X._coords
+    assert K2.cubical_dbl()._coords == X._coords
+    assert K3.cubical_dbl()._coords == X._coords
 
-    ker = [S.J.zero(), K1, K2, K3]
+    ker = [X, K1, K2, K3]
 
     # following info from the slides?
     res = [sum([K[i]**2 for K in ker]) for i in range(9)]
