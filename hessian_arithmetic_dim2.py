@@ -1597,17 +1597,37 @@ class AbelianSurfaceHessianPoint(SageObject):
     c3LADDER = cubical_three_point_ladder
 
     ## EXCELLENT LIFTS
-    def excellent_lift(self, n):
+    def excellent_lift(self):
         """
         assuming self in A[n], rescales self so that [n]A = ~O
         """
+        n = self.order()
+        if n == 3:
+            raise NotImplementedError("see Robert's work to implement")
+        
         OO = self._parent.zero()
         nP = self.cLADDER(n)
         assert nP == OO
         
-        # assuming we can take these roots, e.g. assuming n^2 is coprime to q-1
+        # assuming we can take these roots
         lamn2 = OO.get_ratio(nP)
-        return self._parent(self.scale(lamn2.nth_root(n**2))._coords)
+        try:
+            mu = lamn2.nth_root(n**2)
+        except ValueError:
+            raise ValueError(
+                "no excellent lift over this field: lambda = {} has no {}-th root in {}"
+                .format(lamn2, n**2, self._parent.base_ring())
+            )
+        res = self.scale(mu)
+
+        # verify we have excellent lift
+        assert res.cLADDER(n)._coords == OO._coords
+        # think this should hold for a canonical lift
+        if n > 3 and n % 2 == 1:
+            assert res.cLADDER(n + 1)._coords == res._coords
+
+        return res
+
 
     ### PAIRINGS
 

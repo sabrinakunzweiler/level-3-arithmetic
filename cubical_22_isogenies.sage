@@ -229,21 +229,13 @@ def cubical_22(X, ker):
     if X != S.J.zero():
         raise NotImplementedError("still need to do point eval")
 
-    # rescale kernel such that cDBL(K) = zero for our choice of affine lifts K in ker
-    K1 = S.kernel[0]
-    K2 = S.kernel[0]
-    K3 = K1 + K2
+    # take excellent lifts w.r.t. ~0 for our ker points
+    K1 = S.kernel[0].excellent_lift()
+    K2 = S.kernel[0].excellent_lift()
+    K3 = (K1 + K2).excellent_lift()
     
-    a = S.J.zero().get_ratio(K1.cubical_dbl())
-    K1 = K1.scale(sqrt(sqrt(a)))
     assert K1.cubical_dbl()._coords == S.J.zero()._coords
-    
-    b = S.J.zero().get_ratio(K2.cubical_dbl())
-    K2 = K2.scale(sqrt(sqrt(b)))
     assert K2.cubical_dbl()._coords == S.J.zero()._coords
-
-    c = S.J.zero().get_ratio(K3.cubical_dbl())
-    K3 = K3.scale(sqrt(sqrt(c)))
     assert K3.cubical_dbl()._coords == S.J.zero()._coords
 
     prod1 = S.J.zero().coordinate_product(K1)
@@ -282,5 +274,5 @@ if __name__ == "__main__":
     S = setup()
     check_setup(S)
     K1 = S.kernel[0]
-    K1 = K1.excellent_lift(2)
+    K1 = K1.excellent_lift()
     # test_formula(5, S=S)
