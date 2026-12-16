@@ -532,7 +532,10 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
     
     def jacobian(self):
         # returns a jacobian associated to the Hessian form
-        # together with the symplectic basis P1, P2, Q1, Q2
+        # together with 4 generators T1..T4 of the maximal isotropic (3,3)-subgroup
+        # NOTE: these are NOT a symplectic basis of J[3]: by Nasserden Lemma 6.6 the
+        # four pencils generate a single isotropic subgroup of size 9, i.e. the
+        # (3,3)-kernel (so only two of the four are independent).
         # using the formulas from Nasserden's thesis, appendix
         
         R = PolynomialRing(self._base_ring, 'X')
@@ -546,7 +549,13 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         C = HyperellipticCurve(FF[0])
         J = C.jacobian()
 
-        P1, P2, Q1, Q2 = [ J(H, G) for (H, λ, G) in HLGs ]
+        # Sage >= 10.9 (rewritten hyperelliptic Jacobians) requires reduced Mumford
+        # representatives: _cantor_composition_generic asserts deg(v) < deg(u), so the
+        # old J(H, G) with deg G = 3 > deg H = 2 raises on the first arithmetic op.
+        # Reducing G mod H shifts the class by 2-torsion (the point then has order 6),
+        # so take the 3-part with 4*; for a genuine 3-torsion point 4*P == P anyway,
+        # which is all the old "4*K1 gives a nicer representation" trick ever did.
+        P1, P2, Q1, Q2 = [ 4*J(H, G % H) for (H, λ, G) in HLGs ]
         B = (P1, P2, Q1, Q2)
         for P in B:
             assert 3*P == J(0)
@@ -1478,6 +1487,13 @@ class AbelianSurfaceHessianPoint(SageObject):
                 return t
         raise ValueError("the point is not 3-torsion")
 
+    def scale(self, scalar):
+        """
+        Return same point, but projectively scaled by scalar
+        """
+        parent = self._parent
+        return parent([scalar*c for c in self._coords])
+
     def get_ratio(self, other):
         """
         Return lambda such that self~ = lambda * other~ exactly as affine lifts.
@@ -1519,7 +1535,7 @@ class AbelianSurfaceHessianPoint(SageObject):
         """
         return self.cubical_add(self, self._parent.zero())
 
-    def _cubical_ladder(self, X, PX, n):
+    def cubical_three_point_ladder(self, X, PX, n):
         """
         Cubical three-point ladder (Robert, Algorithm 4.2).
 
@@ -1539,6 +1555,62 @@ class AbelianSurfaceHessianPoint(SageObject):
                 R0, R1, S = R1.cubical_add(R0, P), R1.cubical_dbl(), S.cubical_add(R1, X)
         return R1, S
 
+    def cubical_ladder(self, n):
+        """
+        Cubical scalar multiplication: return the cubical point n*self~.
+
+        INPUT: an integer n.
+        OUTPUT: n*P~ for P~ = self, i.e. the affine lift of n*P determined by
+        the lifts self~ and 0~ = parent.zero().
+
+        This is a genuine scalar multiplication on affine lifts, not a
+        projective one: by homogeneity n*(lam*P~) = lam**(n**2) * (n*P~)
+        (Robert, Lemma 4.5), so rescaling the input changes the output.
+
+        Invariant: (R0, R1) = (k*P~, (k+1)*P~), with the difference fixed at
+        P~; the bits of n-1 are processed from the top.  Cost per bit:
+        1 cDBL + 1 cADD.
+        """
+        n = ZZ(n)
+        if n == 0:
+            return self._parent.zero()
+        if n < 0:
+            # `negate` is already the cubical negation here: it fixes the lift
+            # 0~, since zero() has the symmetric shape (z0,z1,z1,z2,z3,z4,z2,z4,z3).
+            # (In dimension 1, where 0~ = (0,-1,1), the cubical negation needs the
+            # extra sign (-1)^n of 2025 App. A.8; here it does not.)
+            return self.negate().cubical_ladder(-n)
+
+        P = self
+        R0, R1 = self._parent.zero(), P
+        for bit in ZZ(n - 1).bits()[::-1] if n > 1 else []:
+            if bit == 0:
+                R0, R1 = R0.cubical_dbl(), R1.cubical_add(R0, P)
+            else:
+                R0, R1 = R1.cubical_add(R0, P), R1.cubical_dbl()
+        return R1
+
+    # short aliases
+    cADD = cubical_add
+    cDBL = cubical_dbl
+    cLADDER = cubical_ladder
+    c3LADDER = cubical_three_point_ladder
+
+    ## EXCELLENT LIFTS
+    def excellent_lift(self, n):
+        """
+        assuming self in A[n], rescales self so that [n]A = ~O
+        """
+        OO = self._parent.zero()
+        nP = self.cLADDER(n)
+        assert nP == OO
+        
+        # assuming we can take these roots, e.g. assuming n^2 is coprime to q-1
+        lamn2 = OO.get_ratio(nP)
+        return self._parent(self.scale(lamn2.nth_root(n**2))._coords)
+
+    ### PAIRINGS
+
     def _cubical_tate(self, Q, QX, n):
         """
         Non-reduced Tate monodromy of Q (n-torsion) against X = self, computed
@@ -1551,11 +1623,11 @@ class AbelianSurfaceHessianPoint(SageObject):
         O = parent.zero()
         X = self
         if n % 3 != 0:
-            nQ, nQX = Q._cubical_ladder(X, QX, n)
+            nQ, nQX = Q.cubical_three_point_ladder(X, QX, n)
             return nQX.get_ratio(X) / nQ.get_ratio(O)
 
         ell = n // 3
-        lQ, lQX = Q._cubical_ladder(X, QX, ell)
+        lQ, lQX = Q.cubical_three_point_ladder(X, QX, ell)
         t = lQ._three_torsion_index()                   # T0 = ell*Q in A[3]
         lam0 = lQ._untranslate(t).get_ratio(O)          # (-T0) . ell*Q~   = lam0 * 0~
         lam1 = lQX._untranslate(t).get_ratio(X)         # (-T0) . ell*Q+X~ = lam1 * X~
@@ -1781,6 +1853,9 @@ class AbelianSurfaceHessianPoint(SageObject):
                 R = ell[0] * R
 
         return order
+
+    def coordinate_product(self, other):
+        return tuple(self._coords[i]*other._coords[i] for i in range(9))
     
     def _debug(self):
         """

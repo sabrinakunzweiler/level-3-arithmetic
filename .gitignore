@@ -216,3 +216,5 @@ Examples/back_to_hessian2.sage
 
 literature/
 todo_pairings.md
+.DS_Store
+test_get_s.sage
