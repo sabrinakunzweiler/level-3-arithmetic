@@ -138,6 +138,8 @@ class HessianCore(AlgebraicScheme_subscheme_projective):
             self._neutral_element = AbelianSurfaceHessianPoint(self, OO, check=check)
         else:
             # TODO: given only [d, h], derive the neutral element
+            # KR: can we just take any 2-torsion point that matches the parity?
+            # or would there be a natural neutral element even if the surface is given without a Φ: E₁ x E₂ → A
             pass
 
         AlgebraicScheme_subscheme_projective.__init__(self, P8, cubics+quadratics)
