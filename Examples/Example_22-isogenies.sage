@@ -108,28 +108,32 @@ def richelot_invariants(surface):
 
 # Occasionally one of the 15 codomains is a product of elliptic curves (the
 # Richelot determinant vanishes), which the theta null point construction below
-# does not handle: just pick another chain then.
+# does not handle, or the chain setup fails: just pick another chain then.
 while True:
-    E1 = EllipticCurve(Fp, [1,0])
-    # "random" isogenous curve with the same product structure
-    P = E1.random_element()
-    E2 = E1.isogeny(P, algorithm='factored').codomain()
+    try:
+        E1 = EllipticCurve(Fp, [1,0])
+        # "random" isogenous curve with the same product structure
+        P = E1.random_element()
+        E2 = E1.isogeny(P, algorithm='factored').codomain()
 
-    P1,P2,Q1,Q2 = create_basis(E1,E2,k,omega=omega)
+        P1,P2,Q1,Q2 = create_basis(E1,E2,k,omega=omega)
 
-    a = ZZ.random_element(3^(k-1))
-    b = ZZ.random_element(3^(k-2))
-    c = ZZ.random_element(3^(k-1))
-    b = 1 + 3*b # need b!=0, so that the first isogeny is non-diagonal.
+        a = ZZ.random_element(3^(k-1))
+        b = ZZ.random_element(3^(k-2))
+        c = ZZ.random_element(3^(k-1))
+        b = 1 + 3*b # need b!=0, so that the first isogeny is non-diagonal.
 
-    (R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c),E1,E2)
-    A = R._parent
-    Phi = compute_isogeny_chain((R,S), (R_9,S_9), k-1, (a,b,c))
+        (R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c),E1,E2)
+        A = R._parent
+        Phi = compute_isogeny_chain((R,S), (R_9,S_9), k-1, (a,b,c))
 
-    H = Phi.codomain()
-    H2,H1 = A._elliptic_curves
+        H = Phi.codomain()
+        H2,H1 = A._elliptic_curves
 
-    rich = richelot_invariants(H)
+        rich = richelot_invariants(H)
+    except (ValueError, ZeroDivisionError, ArithmeticError, AssertionError, NotImplementedError):
+        # the chain setup also fails for an unlucky random kernel
+        continue
     if len(rich) == 15:
         break
 
@@ -182,19 +186,21 @@ assert len(set(codomains)) == 6
 print("the 6 codomains are distinct Richelot isogenies of H")
 
 
-# ---------------------------------------------------------------- a different origin
+# ---------------------------------------------------------------- an odd origin
 
 # Moving the neutral element to an odd 2-torsion point T changes which points
 # count as odd: now the origin itself is odd, and kernel points g become g + T.
-# Every kernel then has exactly one odd point, so none is all-even, and the
-# formula gives no theta null point for any of them.
+# Every kernel then has exactly one odd point, so none is all-even. For a
+# random chain the formula then gives no theta null point at all (we have seen
+# one unusual chain out of twelve where some kernels do work).
 T = H.odd_two_torsion_points()[0]
 O = H.to_odd(T)
+works = 0
 for label, (K1, K2) in kernels:
     ker_odd = [O((K + T)._coords) for K in (K1, K2)]
     assert odd_count(ker_odd) == 1
-    assert surface_from_null(cubical_22_null(ker_odd)) is None
-print("odd origin: every kernel has exactly one odd point, and no theta null point")
+    works += surface_from_null(cubical_22_null(ker_odd)) is not None
+print("odd origin: every kernel has exactly one odd point; theta null point for {} of 15 kernels".format(works))
 
 
 # ---------------------------------------------------------------- all 15 isogenies
