@@ -36,7 +36,15 @@ def cubical_22_null(ker):
         K3 = K3.scale(Fp(-1).sqrt())
 
     O = K1._parent.zero()
-    return [sum(K[i]^2 for K in [O, K1, K2, K3]) for i in range(9)]
+    null = [sum(K[i]^2 for K in [O, K1, K2, K3]) for i in range(9)]
+
+    # Of the four sign choices with the right product, X^2 + K1^2 + K2^2 + K3^2
+    # is not always the good one: now and then it is exactly 0. Another choice
+    # with the same product (which is again a compatible system of lifts, and
+    # gives the same codomain) then works.
+    if all(v == 0 for v in null):
+        null = [O[i]^2 - K1[i]^2 - K2[i]^2 + K3[i]^2 for i in range(9)]
+    return null
 
 
 def surface_from_null(coords):
@@ -98,24 +106,32 @@ def richelot_invariants(surface):
 
 # ---------------------------------------------------------------- the chain
 
-E1 = EllipticCurve(Fp, [1,0])
-# "random" isogenous curve with the same product structure
-P = E1.random_element()
-E2 = E1.isogeny(P, algorithm='factored').codomain()
+# Occasionally one of the 15 codomains is a product of elliptic curves (the
+# Richelot determinant vanishes), which the theta null point construction below
+# does not handle: just pick another chain then.
+while True:
+    E1 = EllipticCurve(Fp, [1,0])
+    # "random" isogenous curve with the same product structure
+    P = E1.random_element()
+    E2 = E1.isogeny(P, algorithm='factored').codomain()
 
-P1,P2,Q1,Q2 = create_basis(E1,E2,k,omega=omega)
+    P1,P2,Q1,Q2 = create_basis(E1,E2,k,omega=omega)
 
-a = ZZ.random_element(3^(k-1))
-b = ZZ.random_element(3^(k-2))
-c = ZZ.random_element(3^(k-1))
-b = 1 + 3*b # need b!=0, so that the first isogeny is non-diagonal.
+    a = ZZ.random_element(3^(k-1))
+    b = ZZ.random_element(3^(k-2))
+    c = ZZ.random_element(3^(k-1))
+    b = 1 + 3*b # need b!=0, so that the first isogeny is non-diagonal.
 
-(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c),E1,E2)
-A = R._parent
-Phi = compute_isogeny_chain((R,S), (R_9,S_9), k-1, (a,b,c))
+    (R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c),E1,E2)
+    A = R._parent
+    Phi = compute_isogeny_chain((R,S), (R_9,S_9), k-1, (a,b,c))
 
-H = Phi.codomain()
-H2,H1 = A._elliptic_curves
+    H = Phi.codomain()
+    H2,H1 = A._elliptic_curves
+
+    rich = richelot_invariants(H)
+    if len(rich) == 15:
+        break
 
 
 # ---------------------------------------------------------------- the 15 kernels
@@ -152,8 +168,6 @@ assert len(even_kernels) == 6 and all(l.startswith("graph") for l, _ in even_ker
 
 
 # ---------------------------------------------------------------- the 6 isogenies
-
-rich = richelot_invariants(H)
 
 codomains = []
 for label, ker in even_kernels:

@@ -18,7 +18,7 @@ more difficult
  - given hyperell curve C, return Hessian
  
 (2,2)-isogenies (mostly done!):
- - ensure complete functionality
+ - ensure complete functionality, e.g. given kernel K on odd model H, move to the right even model J, map K, compute J/K, move back to right odd model H
  - point evaluation
  - add to class, instead of as separate example file
 
