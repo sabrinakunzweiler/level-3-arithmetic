@@ -6,19 +6,46 @@ producing it:
 
         E1 x E2   --- Phi : (3^k,3^k) --->   J  = Phi.codomain()
            |                                  |
-           | eps1 x eps2  : (2,2)             | f : the (2,2)-isogeny we want
+           | eps : (2,2)                      | f : the (2,2)-isogeny we want
            v                                  v
        EE1 x EE2  --- Psi : (3^k,3^k) --->   J' = Psi.codomain()
 
-Both chains use the SAME kernel scalars (a,b,c), and the second one is built on
-the pushed-forward basis eps_i(P_i), eps_i(Q_i).  The two kernels then have
-coprime order, so the square commutes:
+Psi is built so that ker Psi = eps(ker Phi).  The two kernels then have coprime
+order, so Psi o eps kills ker Phi and the square commutes:
 
-        Psi o (eps1 x eps2)  =  f o Phi
+        Psi o eps  =  f o Phi,       ker f = Phi(ker eps)
 
 Pushing a point of E1 x E2 down the two sides therefore gives a matched pair
 (X, f(X)) with X on J and f(X) on J'.  Fill in `cubical_22` below and run
 `test_formula()` to compare against those pairs.
+
+There are two ways to pick eps, and the choice MATTERS -- see
+`classify_kernels`.  A point of (E1 x E2)[2] is odd on J (x0 == 0) exactly when
+it lies on one of the two factors, i.e. has a zero component; there are 6 such
+points, matching the 6 odd theta characteristics.  Hence:
+
+  * `setup()`       eps = eps1 x eps2, a PRODUCT kernel <(T1,0),(0,T2)>.  It
+                    always contains two of those 6 points, so Phi(ker eps) has
+                    parity (odd, odd, even) -- 9 of the 15 maximal isotropic
+                    subgroups are of this kind.  Odd 2-torsion admits an
+                    excellent lift but never a canonical one, so the trace
+                    formula cannot work here.
+
+  * `setup_graph()` eps = psi : (P,Q) |-> (P+Q, P-Q) on E x E, a GRAPH kernel
+                    {(T,T) : T in E[2]}.  No element has a zero component, so
+                    Phi(ker psi) is all-even -- the remaining 6 subgroups.
+                    This is the case the trace formula is stated for.
+
+A third entry point drops the square entirely:
+
+  * `setup_richelot()`  one chain from a random E1 x E2, no J'.  Ground truth is
+                    `richelot_codomains(J)`, the absolute invariants of all 15
+                    (2,2)-isogenous surfaces.  That checks the codomain's
+                    isomorphism class only -- not the theta structure, not the
+                    point map -- but it needs no second chain, so E1 and E2 are
+                    unrelated and all 15 subgroups of J[2] are reachable from a
+                    single chain.  `all_kernels(S)` lists them, `test_codomains(S)`
+                    runs the formula at P = 0 against Richelot for each.
 
 Run with:   PYTHONPATH=. sage cubical_22_isogenies.sage
 """
@@ -88,8 +115,9 @@ class Setup:
         """
         X = self.Phi(self.A([self.H2.map_point(Rand2),
                              self.H1.map_point(Rand1)]))
-        fX = self.Psi(self.AA([self.HH2.map_point(self.eps2(Rand2)),
-                               self.HH1.map_point(self.eps1(Rand1))]))
+        S1, S2 = self.eps(Rand1, Rand2)
+        fX = self.Psi(self.AA([self.HH2.map_point(S2),
+                               self.HH1.map_point(S1)]))
         return X, fX
 
     def sample(self, odd_order=True):
@@ -109,8 +137,12 @@ class Setup:
 
 def setup(verbose=True):
     """
-    Build the commuting square and return a Setup.  Retries until both chains
-    come out consistent.
+    Build the commuting square with a PRODUCT (2,2)-kernel and return a Setup.
+    Retries until both chains come out consistent.
+
+    NOTE: the kernel this produces always has parity (odd, odd, even) -- see the
+    module docstring and `classify_kernels`.  Use `setup_graph()` for an
+    all-even kernel.
     """
     while True:
         try:
@@ -151,20 +183,259 @@ def setup(verbose=True):
         K2 = Phi(A([H2.map_point(TT2), H1.zero()]))
 
         S = Setup(E1=E1, E2=E2, EE1=EE1, EE2=EE2, eps1=eps1, eps2=eps2,
+                  eps=lambda R1, R2: (eps1(R1), eps2(R2)),
+                  ker_pre=[(TT1, E2(0)), (E1(0), TT2)],
                   TT1=TT1, TT2=TT2, Phi=Phi, Psi=Psi, A=A, AA=AA,
                   H1=H1, H2=H2, HH1=HH1, HH2=HH2, J=J, JJ=JJ,
-                  kernel=(K1, K2), abc=(a, b, c))
+                  kernel=(K1, K2), abc=(a, b, c), kind="product")
 
         if verbose:
-            print("J  =", J)
-            print("J' =", JJ)
-            print("(2,2)-kernel on J:")
-            print("   K1 =", K1)
-            print("   K2 =", K2)
+            _report(S)
         return S
 
 
+def setup_richelot(verbose=True):
+    """
+    Random E1 x E2, ONE (3^k,3^k)-chain to J, and no second chain at all.
+
+    Ground truth is Richelot on J (`richelot_codomains`), which pins down the
+    codomain's isomorphism class but not its theta structure or the point map.
+    In exchange this needs no commuting square, so:
+
+      * E1 and E2 are unrelated -- E x E is not required,
+      * every one of the 15 maximal isotropic subgroups of J[2] is available,
+        in particular all 6 graph-type (all-even) ones, from a single chain.
+
+    Use `all_kernels(S)` to enumerate them and `test_codomains(S)` to run the
+    formula at P = 0 against Richelot for each.  Expected result: the 6 graph
+    kernels all land on a correct (2,2)-isogenous surface, each a different one;
+    the 9 product kernels produce no theta null point at all.
+
+    `S.push`/`S.sample` are unavailable here (there is no J'); S.JJ is None.
+    """
+    while True:
+        try:
+            E1 = EllipticCurve(Fp, [1, 0])
+            P = E1.random_element()
+            E2 = E1.isogeny(P, algorithm='factored').codomain()
+
+            P1, P2, Q1, Q2 = create_basis(E1, E2, k, omega=omega)
+            a = ZZ.random_element(3**(k - 1))
+            b = 1 + 3 * ZZ.random_element(3**(k - 2))
+            c = ZZ.random_element(3**(k - 1))
+
+            Phi, H1, H2, A = compute_33_chain(E1, E2, P1, P2, Q1, Q2, k, a, b, c)
+        except (ValueError, ZeroDivisionError, ArithmeticError) as e:
+            if verbose:
+                print(f"  retrying setup_richelot ({type(e).__name__}: {e})")
+            continue
+
+        S = Setup(E1=E1, E2=E2, EE1=None, EE2=None, eps1=None, eps2=None,
+                  eps=None, ker_pre=None, TT1=None, TT2=None,
+                  Phi=Phi, Psi=None, A=A, AA=None,
+                  H1=H1, H2=H2, HH1=None, HH2=None,
+                  J=Phi.codomain(), JJ=None,
+                  kernel=None, abc=(a, b, c), kind="richelot")
+
+        # No distinguished kernel: callers pick from all_kernels(S) / graph_kernels(S).
+        if verbose:
+            _report(S)
+        return S
+
+
+def all_kernels(S):
+    """
+    All 15 maximal isotropic subgroups of J[2], as (label, (K1, K2)) pairs, the
+    6 graph-type (all-even) ones first.
+
+    A graph kernel is {(T, alpha(T))} for a group isomorphism
+    alpha : E1[2] -> E2[2].  Any bijection of the three nonzero points is such an
+    isomorphism, since the sum of two distinct nonzero elements is the third --
+    so there are 6, one per permutation.  The 9 product kernels are
+    <(T1,0),(0,T2)>.
+    """
+    from itertools import permutations
+
+    nz1 = list(S.E1.torsion_basis(2))
+    nz1.append(nz1[0] + nz1[1])
+    nz2 = list(S.E2.torsion_basis(2))
+    nz2.append(nz2[0] + nz2[1])
+
+    def lift(u, v):
+        """Phi of the point (u, v) in (E1 x E2)[2]; note the H2/H1 order."""
+        return S.Phi(S.A([S.H2.map_point(v), S.H1.map_point(u)]))
+
+    out = []
+    for sigma in permutations(range(3)):
+        out.append((f"graph {sigma}",
+                    (lift(nz1[0], nz2[sigma[0]]), lift(nz1[1], nz2[sigma[1]]))))
+    z1, z2 = S.E1(0), S.E2(0)
+    for i in range(3):
+        for j in range(3):
+            out.append((f"product ({i},{j})",
+                        (lift(nz1[i], z2), lift(z1, nz2[j]))))
+    return out
+
+
+def graph_kernels(S):
+    """The 6 graph-type (all-even) kernels on J; the ones the formula works for."""
+    return [kv for kv in all_kernels(S) if kv[0].startswith("graph")]
+
+
+def product_kernels(S):
+    """The 9 product-type kernels on J; each contains two odd points."""
+    return [kv for kv in all_kernels(S) if kv[0].startswith("product")]
+
+
+def setup_graph(verbose=True):
+    """
+    Build the commuting square with a GRAPH (2,2)-kernel on E x E:
+
+        E x E   --- Phi : (3^k,3^k) --->   J
+           |                                |
+           | psi : (P,Q) |-> (P+Q, P-Q)     | f
+           v                                v
+        E x E   --- Psi : (3^k,3^k) --->   J'
+
+    ker psi = {(T,T) : T in E[2]} is the diagonal, a graph-type maximal isotropic
+    subgroup, so Phi(ker psi) consists of three EVEN 2-torsion points.  (psi is a
+    (2,2)-isogeny: its kernel has order 4 and is isotropic, since
+    e((T,T),(T',T')) = e(T,T')^2 = 1.  Its codomain is E x E again, because
+    psi o psi = [2].)
+
+    Writing the chain kernel in the basis (P1,Q1 | P2,Q2) of (E x E)[3^k] as the
+    rows (1,a | 0,b) and (0,b | 1,c), its psi-image G1, G2 satisfies
+
+        (G1+G2)/2 = (1, (a+2b+c)/2 | 0, (a-c)/2  )
+        (G1-G2)/2 = (0, (a-c)/2    | 1, (a-2b+c)/2)
+
+    which is again of the standard shape, with the SAME b' in both rows.  So the
+    second chain runs on the same curves and the same basis, only with scalars
+
+        a' = (a+2b+c)/2,   b' = (a-c)/2,   c' = (a-2b+c)/2       (mod 3^k)
+
+    and no change of basis is needed.  2 is invertible mod 3^k, and
+    (G1 +- G2)/2 generate the same group as G1, G2.
+    """
+    N = 3**k
+    inv2 = ZZ(2).inverse_mod(N)
+
+    E = EllipticCurve(Fp, [1, 0])            # supersingular: p = 3 mod 4
+
+    # The SAME basis on both factors.  create_basis cannot be used as-is here:
+    # E.torsion_basis is randomized, so on E1 = E2 = E it returns two unrelated
+    # bases.  Take its factor-1 answer and reuse it on factor 2; the requirement
+    # e(P1,Q1) = e(P2,Q2) is then automatic, and so is isotropy of the kernel,
+    # since e((P1+aQ1, bQ2), (bQ1, P2+cQ2)) = e(P,Q)^b * e(Q,P)^b = 1.
+    P1, _, Q1, _ = create_basis(E, E, k, omega=omega)
+    P2, Q2 = P1, Q1
+
+    while True:
+        try:
+            # b != 0 mod 3 for the first chain, b' != 0 mod 3 for the second
+            # (b' = (a-c)/2, so that asks for a != c mod 3)
+            a = ZZ.random_element(N)
+            b = ZZ.random_element(N)
+            c = ZZ.random_element(N)
+            if b % 3 == 0 or (a - c) % 3 == 0:
+                continue
+
+            aa = (a + 2 * b + c) * inv2 % N
+            bb = (a - c) * inv2 % N
+            cc = (a - 2 * b + c) * inv2 % N
+
+            Phi, H1, H2, A = compute_33_chain(E, E, P1, P2, Q1, Q2, k, a, b, c)
+            Psi, HH1, HH2, AA = compute_33_chain(E, E, P1, P2, Q1, Q2, k, aa, bb, cc)
+        except (ValueError, ZeroDivisionError, ArithmeticError, AssertionError) as e:
+            if verbose:
+                print(f"  retrying setup_graph ({type(e).__name__}: {e})")
+            continue
+
+        J, JJ = Phi.codomain(), Psi.codomain()
+
+        # the (2,2)-kernel of f on J: Phi-images of the diagonal <(Ta,Ta),(Tb,Tb)>
+        Ta, Tb = E.torsion_basis(2)
+        K1 = Phi(A([H2.map_point(Ta), H1.map_point(Ta)]))
+        K2 = Phi(A([H2.map_point(Tb), H1.map_point(Tb)]))
+
+        S = Setup(E1=E, E2=E, EE1=E, EE2=E, eps1=None, eps2=None,
+                  eps=lambda R1, R2: (R1 + R2, R1 - R2),
+                  ker_pre=[(Ta, Ta), (Tb, Tb)],
+                  TT1=Ta, TT2=Tb, Phi=Phi, Psi=Psi, A=A, AA=AA,
+                  H1=H1, H2=H2, HH1=HH1, HH2=HH2, J=J, JJ=JJ,
+                  kernel=(K1, K2), abc=(a, b, c), abc2=(aa, bb, cc),
+                  kind="graph")
+
+        if verbose:
+            _report(S)
+        return S
+
+
+def _report(S):
+    print(f"kernel type: {S.kind}")
+    print("J  =", S.J)
+    if S.JJ is not None:
+        print("J' =", S.JJ)
+    if S.kernel is None:
+        # setup_richelot: no J' and no distinguished kernel to show
+        print("ground truth: Richelot on J.curve(); kernels via all_kernels(S)")
+        return
+    print("(2,2)-kernel on J   (odd = x0 == 0):")
+    K1, K2 = S.kernel
+    for name, K in (("K1", K1), ("K2", K2), ("K1+K2", K1 + K2)):
+        print(f"   {name:6s} {'odd ' if K[0] == 0 else 'even'}  {K}")
+
+
 # --------------------------------------------------------------- comparisons
+
+def test_codomains(S, kernels=None, verbose=True):
+    """
+    Run the formula at P = 0 for each kernel and check the codomain against
+    Richelot.  Needs no second chain, so it works with `setup_richelot`.
+
+    For each kernel this reports whether the trace sum
+      * produced a valid theta null point at all  (`surface_from_zero`), and
+      * landed on one of the 15 (2,2)-isogenous surfaces of J.
+
+    Expected, given the parity census: the 6 graph kernels pass both, the 9
+    product kernels fail the first (their odd elements have no canonical lift).
+
+    Returns {label: (is_theta_null, is_22_isogenous)}.
+    """
+    if kernels is None:
+        kernels = all_kernels(S)
+    rich = richelot_codomains(S.J, verbose=verbose)
+    iJ = S.J.absolute_invariants()
+
+    res = {}
+    for label, ker in kernels:
+        try:
+            out = cubical_22(S.J.zero(), ker)
+        except Exception as e:
+            res[label] = (False, False)
+            if verbose:
+                print(f"  {label:16s} formula raised {type(e).__name__}: "
+                      f"{str(e).split(chr(10))[0][:60]}")
+            continue
+        B = surface_from_zero(out)
+        if B is None:
+            res[label] = (False, False)
+            if verbose:
+                print(f"  {label:16s} not a theta null point")
+            continue
+        iB = B.absolute_invariants()
+        ok = rich is not None and iB in rich
+        res[label] = (True, ok)
+        if verbose:
+            # NB: digit literals inside an f-string get mangled by the Sage
+            # preparser into _sage_const_2 etc, so use .format on a plain string.
+            print("  {:16s} theta null: yes   (2,2)-isogenous to J: {}{}".format(
+                label, ok, "   (but equals J itself!)" if iB == iJ else ""))
+    if verbose:
+        good = [l for l, (t, o) in res.items() if t and o]
+        print(f"\n  passed: {len(good)} of {len(res)}  ->  {good}")
+    return res
+
 
 def projectively_equal(u, v):
     """True iff the coordinate vectors u, v are proportional (all 2x2 minors vanish)."""
@@ -172,6 +443,100 @@ def projectively_equal(u, v):
     assert len(u) == len(v)
     return all(u[i] * v[j] == u[j] * v[i]
                for i in range(len(u)) for j in range(i + 1, len(u)))
+
+
+def surface_from_zero(coords):
+    """
+    Rebuild the abelian surface whose theta null point is `coords` (nine
+    coordinates), via Decru-Kunzweiler Prop. 3.8 and eq. 5.  Returns the surface,
+    or None if `coords` is not a valid theta null point.
+
+    This is the ground-truth-free test: a candidate output of the (2,2)-formula
+    at P = 0 is only a theta null point if this succeeds.  Round-tripping J' 's
+    own theta null through it reproduces J', so the test is sound.
+    """
+    t0, t1, t2, t3, t4 = coords[0], coords[1], coords[3], coords[4], coords[5]
+    K = t0.parent()
+    try:
+        f = lambda a, b, x, y, z: \
+            -(a**3 + 2*b**3 - (x**3 + y**3 + z**3)) / (3*a*b**2 - 3*x*y*z)
+        # every entry must be a field element: _curve_GH reads the field off h[0],
+        # so a literal 1 here makes it ZZ and the invariants blow up later.
+        h = tuple(K(v) for v in
+                  (1, f(t0, t1, t2, t3, t4), f(t0, t2, t1, t3, t4),
+                      f(t0, t3, t1, t2, t4), f(t0, t4, t1, t2, t3)))
+        x0, x1, x2, x3, x4 = h
+        d = (4*x0**3 + x1**3 + x2**3 + x3**3 + x4**3,
+             3*(x0*x1**2 + x2*x3*x4), 3*(x0*x2**2 + x1*x3*x4),
+             3*(x0*x3**2 + x1*x2*x4), 3*(x0*x4**2 + x1*x2*x3))
+        return AbelianSurfaceHessianForm([d, h], omega=omega, OO=list(coords))
+    except (ZeroDivisionError, AssertionError, ValueError, TypeError):
+        return None
+
+
+def richelot_codomains(surface, verbose=True):
+    """
+    The absolute invariants of all (2,2)-isogenous surfaces of `surface`, via
+    Richelot.
+
+    A maximal isotropic subgroup of J[2] is the same thing as a factorization of
+    the sextic f into three quadratics, i.e. a partition of its six roots into
+    three pairs -- 15 of each, matching the 15 subgroups of `classify_kernels`.
+    For f = f1*f2*f3 with fi = ai*x^2 + bi*x + ci and delta = det(ai,bi,ci), the
+    Richelot codomain is y^2 = g1*g2*g3 with
+
+        g1 = (f2' f3 - f3' f2) / delta,   and cyclically.
+
+    delta == 0 is the degenerate case, where the codomain is a product of
+    elliptic curves; those are reported separately.
+
+    This is ground truth for the codomain's isomorphism class only -- it says
+    nothing about the theta structure or the point map.  Its value here is that
+    it does not use the second (3^k,3^k)-chain, so it is independent of the
+    commuting square.
+    """
+    from itertools import combinations
+
+    C = surface.curve()
+    f = C.hyperelliptic_polynomials()[0]
+    R = f.parent()
+    x = R.gen()
+    lc = f.leading_coefficient()
+    rts = f.roots(multiplicities=False)
+    if verbose:
+        print(f"sextic splits over the base field: {len(rts) == 6}"
+              f" ({len(rts)} roots, degree {f.degree()})")
+    if len(rts) != 6:
+        return None
+
+    out, degenerate = [], 0
+    for pair1 in combinations(range(6), 2):
+        rest = [i for i in range(6) if i not in pair1]
+        for pair2 in combinations(rest, 2):
+            pair3 = tuple(i for i in rest if i not in pair2)
+            # order blocks by least element, so each of the 15 partitions appears once
+            if not (pair1[0] < pair2[0] < pair3[0]):
+                continue
+            quads = [(x - rts[i]) * (x - rts[j]) for (i, j) in (pair1, pair2, pair3)]
+            quads[0] = lc * quads[0]
+            co = [[q[2], q[1], q[0]] for q in quads]
+            delta = matrix(co).determinant()
+            if delta == 0:
+                degenerate += 1
+                continue
+            g = [(quads[(i + 1) % 3].derivative() * quads[(i + 2) % 3]
+                  - quads[(i + 2) % 3].derivative() * quads[(i + 1) % 3]) / delta
+                 for i in range(3)]
+            try:
+                CC = HyperellipticCurve(g[0] * g[1] * g[2])
+                out.append(CC.absolute_igusa_invariants_kohel())
+            except (ValueError, ArithmeticError):
+                degenerate += 1
+
+    if verbose:
+        print(f"Richelot codomains: {len(out)} irreducible, {degenerate} degenerate"
+              f" (product of elliptic curves)")
+    return out
 
 
 def ratio_vector(u, v):
@@ -186,17 +551,93 @@ def ratio_vector(u, v):
 
 def check_setup(S):
     """Sanity checks on the ground truth, independent of any formula."""
-    print("J and J' are distinct surfaces:",
-          S.J.absolute_invariants() != S.JJ.absolute_invariants())
+    if S.kernel is None:
+        print("no distinguished kernel (setup_richelot): nothing to check here;"
+              " use test_codomains(S)")
+        return
+    if S.JJ is not None:
+        print("J and J' are distinct surfaces:",
+              S.J.absolute_invariants() != S.JJ.absolute_invariants())
     for name, K in zip(("K1", "K2"), S.kernel):
         try:
             print(f"{name} is 2-torsion:",
                   projectively_equal(K.cubical_dbl(), S.J.zero()))
         except Exception as e:
             print(f"{name} doubling failed ({type(e).__name__}: {e})")
+
+    if S.JJ is None:          # setup_richelot: no J', so nothing further to check
+        return
+
+    # the square really commutes: translating the source by a preimage of a
+    # kernel generator must move X by that generator and leave f(X) alone.
+    cof = 8 * 3**k
+    R1 = cof * S.E1.random_element()
+    R2 = cof * S.E2.random_element()
+    X, fX = S.push(R1, R2)
+    for (name, K, (d1, d2)) in zip(("K1", "K2"), S.kernel, S.ker_pre):
+        Xd, fXd = S.push(R1 + d1, R2 + d2)
+        print(f"f is constant on X + {name}: {projectively_equal(fXd, fX)}"
+              f"   (and X moved: {not projectively_equal(Xd, X)},"
+              f" to X + {name}: {projectively_equal(Xd, X + K)})")
+
     X, fX = S.sample()
     print("sample X  on J :", X)
     print("sample fX on J':", fX)
+
+
+def classify_kernels(S, verbose=True):
+    """
+    Classify all 15 maximal isotropic subgroups of (E1 x E2)[2] by the parity of
+    their Phi-images on J (odd = x0 == 0).  Needs no formula and no ground truth.
+
+    Reports the tally as (type, #odd) -> count.  Observed, and the reason
+    `setup_graph` exists:
+
+        ('graph',   0) -> 6        all-even, usable
+        ('product', 2) -> 9        contains odd 2-torsion, unusable
+    """
+    a1, b1 = S.E1.torsion_basis(2)
+    a2, b2 = S.E2.torsion_basis(2)
+    T1 = [S.E1(0), a1, b1, a1 + b1]
+    T2 = [S.E2(0), a2, b2, a2 + b2]
+    idx = [(i, j) for i in range(4) for j in range(4)]
+
+    img = {u: S.Phi(S.A([S.H2.map_point(T2[u[1]]), S.H1.map_point(T1[u[0]])]))
+           for u in idx}
+    par = {u: (img[u][0] == 0) for u in idx if u != (0, 0)}
+
+    # the F_2-vector space structure, done on indices
+    _xor = [[0, 1, 2, 3], [1, 0, 3, 2], [2, 3, 0, 1], [3, 2, 1, 0]]
+    add = lambda u, v: (_xor[u[0]][v[0]], _xor[u[1]][v[1]])
+    # e_2 on E[2] is trivial exactly on dependent pairs
+    e2 = lambda x, y: 1 if (x == 0 or y == 0 or x == y) else -1
+    pairing = lambda u, v: e2(u[0], v[0]) * e2(u[1], v[1])
+
+    lagr = set()
+    for u in par:
+        for v in par:
+            if u != v and pairing(u, v) == 1:
+                g = frozenset([u, v, add(u, v)])
+                if len(g) == 3:
+                    lagr.add(g)
+
+    # product type <=> some element lies on a single factor
+    def kind(g):
+        return ("product" if any(x[1] == 0 for x in g) and any(x[0] == 0 for x in g)
+                else "graph")
+
+    tally = {}
+    for g in lagr:
+        key = (kind(g), sum(par[x] for x in g))
+        tally[key] = tally.get(key, 0) + 1
+
+    if verbose:
+        print(f"nonzero 2-torsion on J: {sum(par.values())} odd,"
+              f" {len(par) - sum(par.values())} even")
+        print(f"maximal isotropic subgroups: {len(lagr)} (of 15)")
+        for key in sorted(tally):
+            print(f"   {key} -> {tally[key]}")
+    return tally
 
 
 # ------------------------------------------------------------ YOUR FORMULA
@@ -234,7 +675,23 @@ def cubical_22(X, ker):
     K1 = ker[0].excellent_lift()
     K2 = ker[1].excellent_lift()
     K3 = (K1 + K2).excellent_lift()
-    
+
+    # The three lifts must form a COMPATIBLE system, not merely be excellent.
+    # For n = 2, excellent_lift takes a 4th root, so each Ki~ is pinned only up
+    # to mu_4; the trace sums squares, so that is a free SIGN per kernel element,
+    # and the output is a theta null point exactly when
+    #     eps1 * eps2 * eps3 == cADD(K1~, K2~, K3~) / K3~        (verified: the
+    # 4 patterns with the right product work for all 6 graph kernels, the other
+    # 4 give no theta null).  Requiring the defect to be +1 lets us then take all
+    # signs +1 below.  Rescaling K3~ by nu in mu_4 scales the defect by nu^-2 =
+    # -1, so one multiplication by i fixes it, and K3~ stays excellent because
+    # [2](nu*K3~) = nu^4 * [2]K3~ = [2]K3~.
+    defect = K3.get_ratio(K1.cubical_add(K2, K3))
+    assert defect in (1, -1), f"unexpected cubical-addition defect {defect}"
+    if defect == -1:
+        K3 = K3.scale(Fp(-1).sqrt())
+        assert K3.get_ratio(K1.cubical_add(K2, K3)) == 1
+
     assert K1.cubical_dbl()._coords == X._coords
     assert K2.cubical_dbl()._coords == X._coords
     assert K3.cubical_dbl()._coords == X._coords
@@ -272,23 +729,46 @@ def test_formula(num_samples=5, S=None, verbose=True):
     return ok
 
 
-if __name__ == "__main__":
-    S = setup()
-    check_setup(S)
-    K1 = S.kernel[0]
+# Sage's load() execs this file with __name__ == "__main__", so a script that
+# does load("cubical_22_isogenies.sage") to reuse the setup would run the demo
+# below too.  Such a script can set SKIP_MAIN = True before loading.
+if __name__ == "__main__" and not globals().get("SKIP_MAIN", False):
+    # random E1 x E2 --> H, one (3^k,3^k)-chain, no second chain
+    S = setup_richelot()
+    H = S.J
 
-    # excellent lift: cubical [n]~K = ~0
-    K1 = K1.excellent_lift()
+    # all 15 maximal isotropic subgroups of H[2], keeping the ones with no odd
+    # element (x0 == 0).  These are exactly the 6 graph-type ones; selecting by
+    # parity rather than by construction is the property the formula needs.
+    kernels = all_kernels(S)
+    even = [(label, ker) for label, ker in kernels
+            if all(K[0] != 0 for K in (ker[0], ker[1], ker[0] + ker[1]))]
+    print("\neven kernels: {} of {}".format(len(even), len(kernels)))
 
-    # relative lift (P + K1) relative to P and K1
-    P = ((p+1) // 5)*S.J.random_point()
-    K1.relative_lift(P)
+    # the codomain H_i of each, read off the formula's theta null point at P = 0
+    codomains = []
+    for label, ker in even:
+        B = surface_from_zero(cubical_22(H.zero(), ker))
+        assert B is not None, "{}: formula gave no theta null point".format(label)
+        codomains.append((label, B.absolute_invariants()))
 
+    # ground truth: the (2,2)-isogenous curves of H.curve(), via Richelot
+    print()
+    rich = richelot_codomains(H)
+    print()
+    for label, iB in codomains:
+        print("  {:16s} Richelot-isogenous to H: {}".format(label, iB in rich))
+    print("\nall {} codomains appear as Richelot isogenies of H.curve(): {}".format(
+        len(codomains), all(iB in rich for _, iB in codomains)))
+    print("distinct among them: {} of {}".format(
+        len(set(i for _, i in codomains)), len(codomains)))
 
-    Z1 = S.JJ.zero()
-    Z2 = cubical_22(S.J.zero(), S.kernel)
-
-    for i in range(9):
-        print(Z1[i]/Z2[i])
-    
+    # Point evaluation is still a stub in cubical_22; once it is filled in, the
+    # strongest formula-only test is that the output is invariant under
+    # X |-> X + T for T in the kernel, which needs no theta-structure matching:
+    #     X, _ = S.sample()
+    #     all(projectively_equal(cubical_22(X + K, S.kernel),
+    #                            cubical_22(X, S.kernel)) for K in S.kernel)
+    # Comparing against Psi with test_formula needs setup_graph()'s square, plus
+    # the one-time change of basis between the two theta structures (see above).
     # test_formula(5, S=S)
