@@ -181,3 +181,28 @@ for label, (K1, K2) in kernels:
     assert odd_count(ker_odd) == 1
     assert surface_from_null(cubical_22_null(ker_odd)) is None
 print("odd origin: every kernel has exactly one odd point, and no theta null point")
+
+
+# ---------------------------------------------------------------- all 15 isogenies
+
+# The codomain of an isogeny does not depend on the neutral element, but the
+# kernels the formula can reach do: moving to another EVEN two-torsion point S
+# turns the kernel points g into g + S, and again exactly 6 of the 15 kernels
+# have no odd point -- a different six. Over the 10 even origins we get
+# 10 * 6 = 60 isogenies, covering all 15 kernels.
+all_codomains = []
+for S in H.even_two_torsion_points():
+    S = H(S._coords)
+    HS = H.to_even(S)       # the same surface, with S as neutral element
+    for label, (K1, K2) in kernels:
+        ker_S = [HS((K + S)._coords) for K in (K1, K2)]
+        if odd_count(ker_S) == 0:
+            B = surface_from_null(cubical_22_null(ker_S))
+            assert B is not None, "no theta null point"
+            all_codomains.append(B.absolute_invariants())
+
+assert len(all_codomains) == 60
+# every codomain is one of the 15 Richelot isogenous surfaces, and all 15 occur
+assert all(i in rich for i in all_codomains)
+assert set(all_codomains) == set(rich) and len(rich) == 15
+print("10 even models x 6 kernels = 60 codomains: exactly the 15 Richelot isogenous surfaces of H")
