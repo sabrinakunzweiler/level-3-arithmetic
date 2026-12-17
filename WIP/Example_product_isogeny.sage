@@ -1,4 +1,4 @@
-load("isogeny_chain_dim2.sage")
+from isogeny_chain_dim2 import *
 
 p = 4*17*3^9 - 1
 F1 = GF(p)
@@ -50,7 +50,7 @@ a = 0
 b = 1
 c = 0
 
-(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2), 5, (a,b,c))
+(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2), 5, (a,b,c),E1,E2)
 
 # we need to push through an auxiliary point in order to recover the
 # coefficients of the (reducible!) codomain (note we actually know them from our construction)

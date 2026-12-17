@@ -1,4 +1,4 @@
-load("isogeny_chain_dim2.sage")
+from isogeny_chain_dim2 import *
 
 k = 4
 p = 8*3^k - 1

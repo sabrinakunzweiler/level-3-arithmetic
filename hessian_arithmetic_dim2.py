@@ -26,9 +26,14 @@ from sage.all import GF, ZZ, factor, inverse_mod
 
 from hessian_arithmetic_dim1 import EllipticCurveHessianForm
 
-class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
+class HessianCore(AlgebraicScheme_subscheme_projective):
     r"""
-    Abelian surface in Hessian form.
+    Abelian surface in Hessian form, everything that does not depend on the
+    choice of neutral element.
+
+    The data (d, h) determines the surface in P^8; the neutral element only
+    determines the group law. The group law (zero, addition_matrix, ...) is
+    therefore left to the subclasses EvenHessianSurface and OddHessianSurface.
 
     EXAMPLES:
 
@@ -62,7 +67,7 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
             sage: E1 = E0.isogeny(P0).codomain()
             sage: H1 = EllipticCurveHessianForm(E1, omega=omega)
             sage: A = AbelianSurfaceHessianForm([H0,H1]); A
-            Abelian surface in Hessian form with coefficients d = (91*z2 + 12, 29*z2 + 93, 29*z2 + 93, 1, 1), h =  (0, 0, 0, 106, 1) over Finite Field in z2 of size 107^2
+            Abelian surface in Even Hessian form with coefficients d = (91*z2 + 12, 29*z2 + 93, 29*z2 + 93, 1, 1), h =  (0, 0, 0, 106, 1) over Finite Field in z2 of size 107^2
         """
         assert len(args) == 2
 
@@ -138,15 +143,52 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         AlgebraicScheme_subscheme_projective.__init__(self, P8, cubics+quadratics)
 
 
+    # "even" or "odd", the parity of the neutral element (None: not chosen yet)
+    _parity = None
+
+    def parity(self):
+        """
+        Return "even" or "odd", the parity of the neutral element of self.
+        """
+        return self._parity
+
     def _repr_(self):
         """
         String representation.
         """
         s = "Abelian surface in Hessian form with coefficients "
+        if self._parity:
+            s = "Abelian surface in " + self._parity.capitalize() + " Hessian form with coefficients "
         s += "d = " + str(self._d)
         s += ", h =  " + str(self._h)
         s += " over " + str(self._base_ring)
         return s
+
+    def __eq__(self, other):
+        """
+        Same equations and the same neutral element (so also the same parity):
+        models of the same surface with another neutral element are different,
+        since they have a different group law.
+
+        If one of them has no neutral element yet, only the equations are compared.
+        """
+        if self is other:
+            return True
+        if isinstance(other, HessianCore):
+            if self._parity != other._parity:
+                return False
+            O1 = getattr(self, "_neutral_element", None)
+            O2 = getattr(other, "_neutral_element", None)
+            # compare the coordinates: comparing points would compare the models again
+            if O1 is not None and O2 is not None and not O1.same_point(O2):
+                return False
+        return AlgebraicScheme_subscheme_projective.__eq__(self, other)
+
+    def __ne__(self, other):
+        return not self == other
+
+    # defining __eq__ removes the hash, so we put it back
+    __hash__ = AlgebraicScheme_subscheme_projective.__hash__
 
     def _set_omega(self, omega):
         """
@@ -186,30 +228,24 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         d4 = 3*(x0*x4**2 + x1*x2*x3)
         return (d0, d1, d2, d3, d4)        
 
-    def _derive_h_from_zero(self):
-        # using Prop. 3.8 from Decru & Kunzweiler
-        t0, t1, t2, t3, t4 = self.short_zero()
-        h1 = - (t0**3 + 2*t1**3 - 1*(t2**3 + t3**3 + t4**3)) / (3*(t0*t1**2) - 3*(t2 * t3 * t4))
-        h2 = - (t0**3 + 2*t2**3 - 1*(t1**3 + t3**3 + t4**3)) / (3*(t0*t2**2) - 3*(t1 * t3 * t4))
-        h3 = - (t0**3 + 2*t3**3 - 1*(t1**3 + t2**3 + t4**3)) / (3*(t0*t3**2) - 3*(t1 * t2 * t4))
-        h4 = - (t0**3 + 2*t4**3 - 1*(t1**3 + t2**3 + t3**3)) / (3*(t0*t4**2) - 3*(t1 * t2 * t3))
-        return (1, h1, h2, h3, h4)
-
     def zero(self):
         """
-        Return the neutral element of self.
-
-        NOTE : TODO
+        Return the neutral element of self (depends on the model).
         """
-        return self._neutral_element
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
 
     def short_zero(self):
         """
-        Return (t0 : ... t4)
+        Return the independent coordinates of the neutral element (depends on the model).
         """
-        
-        t0, t1, _, t2, t3, t4, _, _, _ = self._neutral_element
-        return (t0, t1, t2, t3, t4)
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
+
+    def natural_zero(self):
+        """
+        Return the even origin handed down by the construction (the image of
+        (O, O) for a surface coming from E1 x E2), or None if there is none.
+        """
+        return getattr(self, "_natural_zero", None)
 
     def is_reducible(self):
         """
@@ -270,26 +306,6 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         """
         return HessianEvenKummerSurface(self)
 
-    def canonical_isogeny(self, R1=None, R2=None, auxP=None):
-        """
-        Create the canonical (3,3)-isogeny with kernel 3*(R1,R2) = (Q1, Q2).
-
-        This is much faster when R1 and R2 are given, otherwise we need to recover them costly.
-
-        If the codomain is reducible, an auxiliary point auxP
-        is required to determine the equations.
-        """
-        from hessian_morphisms_dim2 import AbelianSurfaceHessianFormHom
-
-        try:
-            return self._phi
-        except:
-            if R1 is None or R2 is None:
-                _, _, R1, R2 = self.covering_basis()
-
-            self._phi = AbelianSurfaceHessianFormHom(self, [R1, R2], "isogeny", auxP=auxP)
-            return self._phi
-    
     def dual(self):
         return self.canonical_isogeny().codomain()
 
@@ -747,29 +763,127 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         return isom.inverse()(R)
 
     def addition_matrix(self):
-        try:
-            return self._add_M
-        except:
-            # Marc's numbering
-            t0, t1, t3, t4, t5 = self.short_zero() 
+        """
+        Return the matrix defining the addition law (depends on the model).
+        """
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
 
-            c0 = -t0*t1**3*t3**2 - t0*t3**2*t4**3 + t0**3*t1*t4*t5 + 2*t1*t3**3*t4*t5 - t0*t3**2*t5**3
-            c1 = t0*t1*t3*t4**3 - t1**2*t3**2*t4*t5 - t0**2*t4**2*t5**2 + t0*t1*t3*t5**3
-            c2 = t0*t1**3*t3*t4 - t1*t3**2*t4**2*t5 - t0**2*t1**2*t5**2 + t0*t3*t4*t5**3
-            c3 = -t0**2*t1**2*t4**2 + t0*t1**3*t3*t5 + t0*t3*t4**3*t5 - t1*t3**2*t4*t5**2
-            c5 = -t0*t1**2*t3**3 - t0*t1**2*t4**3 + t0**3*t3*t4*t5 + 2*t1**3*t3*t4*t5 - t0*t1**2*t5**3
-            c6 = t0*t1*t3**3*t4 - t1**2*t3*t4**2*t5 - t0**2*t3**2*t5**2 + t0*t1*t4*t5**3
-            c7 = -t0**2*t3**2*t4**2 + t0*t1*t3**3*t5 + t0*t1*t4**3*t5 - t1**2*t3*t4*t5**2
-            c10 = -t0*t1**3*t4**2 - t0*t3**3*t4**2 + t0**3*t1*t3*t5 + 2*t1*t3*t4**3*t5 - t0*t4**2*t5**3
-            c11 = -t0**2*t1**2*t3**2 + t0*t1**3*t4*t5 + t0*t3**3*t4*t5 - t1*t3*t4**2*t5**2
-            c15 = t0**3*t1*t3*t4 - t0*t1**3*t5**2 - t0*t3**3*t5**2 - t0*t4**3*t5**2 + 2*t1*t3*t4*t5**3
+    def _raw_add(self, P, Q):
+        """
+        The addition law F(P, Q) on the affine lifts (depends on the model).
+        """
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
 
-            # addition matrix
-            self._add_M = Matrix(self.base_ring(), [[c5,c1,c6,c7],[c1,c0,c2,c3],[c6,c2,c10,c11],[c7,c3,c11,c15]])
-    
-            # assert not self._add_M.is_zero()
+    def _new_surface(self, args, omega=None):
+        """
+        Construct a new surface of the same model as self, e.g. the codomain of
+        an isogeny.
+        """
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
 
-            return self._add_M
+    def _even_model(self):
+        """
+        Return an even model of the same surface: self, or the one self came from.
+        """
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
+
+    def odd_two_torsion_points(self):
+        """
+        Return the odd two-torsion points of self that are defined over the base field.
+
+        The negation permutes the coordinates, so the two-torsion points are the
+        points of the surface that it fixes. The odd ones are in the (-1)-eigenspace
+
+            (0 : t1 : -t1 : t2 : t3 : t4 : -t2 : -t4 : -t3),
+
+        where the surface is a finite set of points that we solve for.
+        """
+        # on a product, x00 = 0 does not mean that the point is odd
+        assert self.is_irreducible()
+        K = self._base_ring
+        R = PolynomialRing(K, "t", 4)
+        t = R.gens()
+        X = (0, t[0], -t[0], t[1], t[2], t[3], -t[1], -t[3], -t[2])
+        eqs = [e for e in [eq(X) for eq in self._equations] if e != 0]
+
+        # scale the first nonzero t_j to 1, and solve in the remaining variables
+        points = []
+        for j in range(4):
+            n = 3 - j
+            if n == 0:
+                if all(e(0, 0, 0, 1) == 0 for e in eqs):
+                    points.append([0, 0, 0, 1])
+                continue
+            Rj = PolynomialRing(K, "u", n)
+            phi = R.hom([Rj(0)]*j + [Rj(1)] + list(Rj.gens()), Rj)
+            for sol in Rj.ideal([phi(e) for e in eqs]).variety(K):
+                points.append([0]*j + [1] + [sol[u] for u in Rj.gens()])
+        return [self((0, a, -a, b, c, d, -b, -d, -c)) for a, b, c, d in points]
+
+    def even_two_torsion_points(self):
+        """
+        Return the even two-torsion points of self that are defined over the base field.
+
+        The negation permutes the coordinates, so the two-torsion points are the
+        points of the surface that it fixes. The even ones are in the (+1)-eigenspace
+
+            (z0 : z1 : z1 : z2 : z3 : z4 : z2 : z4 : z3),
+
+        where the surface is a finite set of points that we solve for.
+        There are 10 of them if they are all defined over the base field.
+        """
+        assert self.is_irreducible()
+        K = self._base_ring
+        R = PolynomialRing(K, "z", 5)
+        z = R.gens()
+        X = (z[0], z[1], z[1], z[2], z[3], z[4], z[2], z[4], z[3])
+        eqs = [e for e in [eq(X) for eq in self._equations] if e != 0]
+
+        # scale the first nonzero z_j to 1, and solve in the remaining variables
+        points = []
+        for j in range(5):
+            n = 4 - j
+            if n == 0:
+                if all(e(0, 0, 0, 0, 1) == 0 for e in eqs):
+                    points.append([0, 0, 0, 0, 1])
+                continue
+            Rj = PolynomialRing(K, "u", n)
+            phi = R.hom([Rj(0)]*j + [Rj(1)] + list(Rj.gens()), Rj)
+            for sol in Rj.ideal([phi(e) for e in eqs]).variety(K):
+                points.append([0]*j + [1] + [sol[u] for u in Rj.gens()])
+        return [self((a, b, b, c, d, e, c, e, d)) for a, b, c, d, e in points]
+
+    def to_odd(self, T):
+        """
+        Return the odd model of the same surface, whose neutral element is the
+        odd two-torsion point T. Only the group law changes, not the equations.
+
+        This works from an even and from an odd model: being two-torsion does
+        not depend on the neutral element, which is itself two-torsion.
+        """
+        assert self.is_irreducible()
+        T = self(T._coords)    # a point of self, whatever its parent was
+        assert T + T == self.zero()
+        return OddHessianSurface(self._even_model(), T)
+
+    def to_even(self, S=None):
+        """
+        Return the even model of the same surface, whose neutral element is the
+        even two-torsion point S. By default S is the natural zero.
+        The natural zero is kept, also when S is a different even point.
+        """
+        if S is None:
+            S = self.natural_zero()
+        if S is None:
+            raise ValueError("no natural zero, so S has to be given")
+        even = self._even_model()
+        if S.same_point(even.zero()):
+            return even
+        # S has to be an even two-torsion point
+        S = self(S._coords)
+        assert S._coords[0] != 0 and S + S == self.zero()
+        return EvenHessianSurface([self._d, self._h], omega=getattr(self, "_omega", None),
+                                  OO=list(S._coords), natural_zero=self.natural_zero())
 
     def _cubical_s_form(self):
         """
@@ -801,42 +915,18 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         self._s_form = s
         return s
 
-    def _conjectural_s_form(self):
+    def _s_coefficient(self):
         """
-        Closed form of the linear form s for the addition law given by
-        :meth:`addition_matrix` (i.e. for non-product surfaces):
-
-            s(X) = c(t) * X00,
-
-            c(t) = t0^4 Pi + 2 t0 Pi sum_{i=1}^4 t_i^3
-                   - t0^2 sum_{1 <= i < j <= 4} t_i^3 t_j^3 - 3 Pi^2,
-
-        where (t0, ..., t4) = short_zero() and Pi = t1 t2 t3 t4. Hence
-        s(0~) = t0 * c(t).
-
-        Conjectural: c(t) was obtained by reducing modulo the theta-null relation
-        and checked against :meth:`_cubical_s_form` on random Jacobians.
-        Returns the scalar c(t).
+        Return the scalar c with s(X) = c * X00 (depends on the model).
         """
-        try:
-            return self._conj_c
-        except AttributeError:
-            pass
-        t0, t1, t2, t3, t4 = self.short_zero()
-        Pi = t1*t2*t3*t4
-        u = [t1**3, t2**3, t3**3, t4**3]
-        sigma1 = sum(u)
-        sigma2 = sum(u[i]*u[j] for i in range(4) for j in range(i+1, 4))
-        c = t0**4*Pi + 2*t0*Pi*sigma1 - t0**2*sigma2 - 3*Pi**2
-        self._conj_c = c
-        return c
+        raise NotImplementedError("use EvenHessianSurface or OddHessianSurface")
 
     def _cubical_s(self, P):
         """
         Evaluate the linear form s at the lift P~.
 
         On non-product surfaces this uses the closed form
-        :meth:`_conjectural_s_form`, s(P~) = c(t) * X00(P~). On products (where
+        :meth:`_s_coefficient`, s(P~) = c(t) * X00(P~). On products (where
         the addition law is the explicit Segre formula), or if the closed form
         fails a cheap consistency check, it falls back to the fitted form
         :meth:`_cubical_s_form`.
@@ -845,7 +935,7 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
             try:
                 c = self._conj_c_checked
             except AttributeError:
-                c = self._conjectural_s_form()
+                c = self._s_coefficient()
                 # cheap check: F(0~, 0~) = s(0~) * 0~ = c * t0 * 0~
                 O = self.zero()
                 F00 = O._raw_add(O)
@@ -1054,7 +1144,249 @@ class AbelianSurfaceHessianForm(AlgebraicScheme_subscheme_projective):
         """
         from hessian_morphisms_dim2 import AbelianSurfaceHessianFormHom
         return AbelianSurfaceHessianFormHom(self, m, "scalar_multiplication")
-        
+
+
+class EvenHessianSurface(HessianCore):
+    r"""
+    Abelian surface in Hessian form, with the group law whose neutral element is
+    an even theta null point.
+    """
+
+    _parity = "even"
+
+    def __init__(self, args, omega=None, OO=None, check=True, natural_zero=None):
+        """
+        Same input as HessianCore, plus optionally the natural zero, i.e. the
+        origin handed down by the construction (see natural_zero). This is only
+        different from the neutral element after a change of even model.
+        """
+        HessianCore.__init__(self, args, omega=omega, OO=OO, check=check)
+        self._natural_zero = natural_zero
+
+    def _new_surface(self, args, omega=None):
+        return EvenHessianSurface(args, omega=omega)
+
+    def _even_model(self):
+        return self
+
+    def zero(self):
+        """
+        Return the neutral element of self.
+
+        NOTE : TODO
+        """
+        return self._neutral_element
+
+    def short_zero(self):
+        """
+        Return (t0 : ... t4)
+        """
+
+        t0, t1, _, t2, t3, t4, _, _, _ = self._neutral_element
+        return (t0, t1, t2, t3, t4)
+
+    def natural_zero(self):
+        """
+        Return the natural zero. If none was given it is the neutral element;
+        this is looked up here and not at construction, since _neutral_element
+        is reassigned after construction in some places (e.g. isogeny codomains).
+        """
+        if self._natural_zero is None:
+            return getattr(self, "_neutral_element", None)
+        return self._natural_zero
+
+    def _derive_h_from_zero(self):
+        # using Prop. 3.8 from Decru & Kunzweiler (even theta null points only)
+        t0, t1, t2, t3, t4 = self.short_zero()
+        h1 = - (t0**3 + 2*t1**3 - 1*(t2**3 + t3**3 + t4**3)) / (3*(t0*t1**2) - 3*(t2 * t3 * t4))
+        h2 = - (t0**3 + 2*t2**3 - 1*(t1**3 + t3**3 + t4**3)) / (3*(t0*t2**2) - 3*(t1 * t3 * t4))
+        h3 = - (t0**3 + 2*t3**3 - 1*(t1**3 + t2**3 + t4**3)) / (3*(t0*t3**2) - 3*(t1 * t2 * t4))
+        h4 = - (t0**3 + 2*t4**3 - 1*(t1**3 + t2**3 + t3**3)) / (3*(t0*t4**2) - 3*(t1 * t2 * t3))
+        return (1, h1, h2, h3, h4)
+
+    def canonical_isogeny(self, R1=None, R2=None, auxP=None):
+        """
+        Create the canonical (3,3)-isogeny with kernel 3*(R1,R2) = (Q1, Q2).
+
+        This is much faster when R1 and R2 are given, otherwise we need to recover them costly.
+
+        If the codomain is reducible, an auxiliary point auxP
+        is required to determine the equations.
+        """
+        from hessian_morphisms_dim2 import AbelianSurfaceHessianFormHom
+
+        try:
+            return self._phi
+        except:
+            if R1 is None or R2 is None:
+                _, _, R1, R2 = self.covering_basis()
+
+            self._phi = AbelianSurfaceHessianFormHom(self, [R1, R2], "isogeny", auxP=auxP)
+            return self._phi
+
+    def addition_matrix(self):
+        try:
+            return self._add_M
+        except:
+            # Marc's numbering
+            t0, t1, t3, t4, t5 = self.short_zero()
+
+            c0 = -t0*t1**3*t3**2 - t0*t3**2*t4**3 + t0**3*t1*t4*t5 + 2*t1*t3**3*t4*t5 - t0*t3**2*t5**3
+            c1 = t0*t1*t3*t4**3 - t1**2*t3**2*t4*t5 - t0**2*t4**2*t5**2 + t0*t1*t3*t5**3
+            c2 = t0*t1**3*t3*t4 - t1*t3**2*t4**2*t5 - t0**2*t1**2*t5**2 + t0*t3*t4*t5**3
+            c3 = -t0**2*t1**2*t4**2 + t0*t1**3*t3*t5 + t0*t3*t4**3*t5 - t1*t3**2*t4*t5**2
+            c5 = -t0*t1**2*t3**3 - t0*t1**2*t4**3 + t0**3*t3*t4*t5 + 2*t1**3*t3*t4*t5 - t0*t1**2*t5**3
+            c6 = t0*t1*t3**3*t4 - t1**2*t3*t4**2*t5 - t0**2*t3**2*t5**2 + t0*t1*t4*t5**3
+            c7 = -t0**2*t3**2*t4**2 + t0*t1*t3**3*t5 + t0*t1*t4**3*t5 - t1**2*t3*t4*t5**2
+            c10 = -t0*t1**3*t4**2 - t0*t3**3*t4**2 + t0**3*t1*t3*t5 + 2*t1*t3*t4**3*t5 - t0*t4**2*t5**3
+            c11 = -t0**2*t1**2*t3**2 + t0*t1**3*t4*t5 + t0*t3**3*t4*t5 - t1*t3*t4**2*t5**2
+            c15 = t0**3*t1*t3*t4 - t0*t1**3*t5**2 - t0*t3**3*t5**2 - t0*t4**3*t5**2 + 2*t1*t3*t4*t5**3
+
+            # addition matrix
+            self._add_M = Matrix(self.base_ring(), [[c5,c1,c6,c7],[c1,c0,c2,c3],[c6,c2,c10,c11],[c7,c3,c11,c15]])
+
+            # assert not self._add_M.is_zero()
+
+            return self._add_M
+
+    def _raw_add(self, P, Q):
+        """
+        The addition law F(P, Q) of bidegree (2,2), evaluated on the affine lifts
+        of the points P and Q. Returns a list.
+        """
+        if self.is_product():
+            A0, A1, A2, A3, A4, A5, A6, A7, A8 = P._coords
+            B0, B1, B2, B3, B4, B5, B6, B7, B8 = Q._coords
+            return [A4*A8*B0**2 - A3*A6*B1*B2 - A1*A2*B3*B6 + A0**2*B4*B8,
+                    -A5*A8*B0*B1 + A3*A7*B2**2 + A2**2*B3*B7 - A0*A1*B5*B8,
+                    A3*A8*B1**2 - A4*A7*B0*B2 - A0*A2*B4*B7 + A1**2*B3*B8,
+                    -A7*A8*B0*B3 + A6**2*B1*B5 + A1*A5*B6**2 - A0*A3*B7*B8,
+                    A8**2*B0*B4 - A6*A7*B2*B5 - A2*A5*B6*B7 + A0*A4*B8**2,
+                    -A6*A8*B1*B4 + A7**2*B0*B5 + A0*A5*B7**2 - A1*A4*B6*B8,
+                    A1*A8*B3**2 - A0*A6*B4*B5 - A4*A5*B0*B6 + A3**2*B1*B8,
+                    -A2*A8*B3*B4 + A0*A7*B5**2 + A5**2*B0*B7 - A3*A4*B2*B8,
+                    A0*A8*B4**2 - A1*A7*B3*B5 - A3*A5*B1*B7 + A4**2*B0*B8]
+        mat = self.addition_matrix()
+        if mat.is_zero():
+            raise NotImplementedError("no addition law for reducible, non-product surfaces")
+        vec1, vec2 = P.vector_form(), Q.vector_form()
+        return [vec2[i] * mat * vec1[i] for i in range(9)]
+
+    def _s_coefficient(self):
+        """
+        Closed form of the linear form s for the addition law given by
+        :meth:`addition_matrix` (i.e. for non-product surfaces):
+
+            s(X) = c(t) * X00,
+
+            c(t) = t0^4 Pi + 2 t0 Pi sum_{i=1}^4 t_i^3
+                   - t0^2 sum_{1 <= i < j <= 4} t_i^3 t_j^3 - 3 Pi^2,
+
+        where (t0, ..., t4) = short_zero() and Pi = t1 t2 t3 t4. Hence
+        s(0~) = t0 * c(t).
+
+        Conjectural: c(t) was obtained by reducing modulo the theta-null relation
+        and checked against :meth:`_cubical_s_form` on random Jacobians.
+        Returns the scalar c(t).
+        """
+        try:
+            return self._conj_c
+        except AttributeError:
+            pass
+        t0, t1, t2, t3, t4 = self.short_zero()
+        Pi = t1*t2*t3*t4
+        u = [t1**3, t2**3, t3**3, t4**3]
+        sigma1 = sum(u)
+        sigma2 = sum(u[i]*u[j] for i in range(4) for j in range(i+1, 4))
+        c = t0**4*Pi + 2*t0*Pi*sigma1 - t0**2*sigma2 - 3*Pi**2
+        self._conj_c = c
+        return c
+
+
+# the name used everywhere else
+AbelianSurfaceHessianForm = EvenHessianSurface
+
+
+class OddHessianSurface(HessianCore):
+    r"""
+    Abelian surface in Hessian form, with the group law whose neutral element is
+    an odd two-torsion point T of an even model: x (+) y = x + y - T.
+
+    It is the same surface as the even model (same d, h), only the group law
+    differs. Everything specific to the odd model is still a TODO(odd).
+    """
+
+    _parity = "odd"
+
+    def __init__(self, even, T):
+        """
+        INPUT:
+            - ``even`` -- an EvenHessianSurface
+            - ``T`` -- an odd two-torsion point of ``even``, i.e. of the shape
+              (0, t1, -t1, t2, t3, t4, -t2, -t4, -t3)
+        """
+        assert even.is_irreducible()
+        assert T._coords[0] == 0, "T is not an odd two-torsion point"
+        HessianCore.__init__(self, [even._d, even._h], omega=getattr(even, "_omega", None), OO=list(T._coords))
+        self._even = even
+        self._natural_zero = even.natural_zero()
+
+    def zero(self):
+        """
+        Return the neutral element of self, the odd two-torsion point T.
+        """
+        return self._neutral_element
+
+    def short_zero(self):
+        """
+        Return (t1 : ... t4), where T = (0, t1, -t1, t2, t3, t4, -t2, -t4, -t3).
+        """
+        _, t1, _, t2, t3, t4, _, _, _ = self._neutral_element
+        return (t1, t2, t3, t4)
+
+    def addition_matrix(self):
+        try:
+            return self._add_M
+        except AttributeError:
+            t1, t2, t3, t4 = self.short_zero()
+            self._add_M = Matrix(self.base_ring(), [
+                [     0, -t1*t2, -t1*t3, -t1*t4],
+                [ t1*t2,      0,  t2*t3, -t2*t4],
+                [ t1*t3, -t2*t3,      0,  t3*t4],
+                [ t1*t4,  t2*t4, -t3*t4,      0]])
+            return self._add_M
+
+    def _raw_add(self, P, Q):
+        """
+        The addition law F(P, Q) on the affine lifts of P and Q, for the group
+        law x + y - T. Returns a list.
+        """
+        mat = self.addition_matrix()
+        vec1, vec2 = P.vector_form(), Q.vector_form()
+        return [vec2[i] * mat * vec1[i] for i in range(9)]
+
+    def _even_model(self):
+        return self._even
+
+    def _new_surface(self, args, omega=None):
+        # TODO(odd): build the even codomain and push T through, i.e.
+        # EvenHessianSurface(args, omega).to_odd(phi(T))
+        raise NotImplementedError("TODO(odd): _new_surface")
+
+    def _s_coefficient(self):
+        """
+        Return the scalar c with s(X) = c * X00. Note that s(T~) = 0.
+        """
+        t1, t2, t3, t4 = self.short_zero()
+        return -3*t1*t2*t3*t4
+
+    def canonical_isogeny(self, R1=None, R2=None, auxP=None):
+        raise NotImplementedError("TODO(odd): canonical_isogeny")
+
+    def _derive_h_from_zero(self):
+        raise NotImplementedError("TODO(odd): _derive_h_from_zero")
+
+
 class AbelianSurfaceHessianPoint(SageObject):
     r"""
     Class for representing points on an Abelian surface in
@@ -1123,14 +1455,22 @@ class AbelianSurfaceHessianPoint(SageObject):
         """
         return self._coords
 
-    def __eq__(self,other):
+    def same_point(self, other):
         """
-        Check projective equality of points.
+        Check projective equality of the coordinates, whatever the models are.
         """
         P8 = self._parent.ambient_space()
         P = P8(self._coords)
         Q = P8(other._coords)
         return P == Q
+
+    def __eq__(self,other):
+        """
+        Check projective equality of points on the same model. The same
+        coordinates on a model with another neutral element are another point,
+        since the group law is different.
+        """
+        return self._parent == other._parent and self.same_point(other)
 
     def is_zero(self):
         """
@@ -1382,7 +1722,7 @@ class AbelianSurfaceHessianPoint(SageObject):
     #       F(P~, Q~) = s(P-Q~) * (P+Q~)_cubical,
     #
     # and F(R~, 0~) = s(R~) * R~ determines s. On Jacobians s(X) = c(t) * X00 with
-    # c(t) an explicit polynomial in the theta-null (``_conjectural_s_form``);
+    # c(t) an explicit polynomial in the theta-null (``_s_coefficient``);
     # ``_cubical_s_form`` fits s from random points and is used as a back-up
     # (and on products). Hence
     #
@@ -1430,25 +1770,10 @@ class AbelianSurfaceHessianPoint(SageObject):
         """
         The addition law F(self, other) of bidegree (2,2), evaluated on the
         affine lifts without any shortcut or normalisation. Returns a list.
+
+        The formula depends on the model, so it lives on the parent.
         """
-        parent = self._parent
-        if parent.is_product():
-            A0, A1, A2, A3, A4, A5, A6, A7, A8 = self._coords
-            B0, B1, B2, B3, B4, B5, B6, B7, B8 = other._coords
-            return [A4*A8*B0**2 - A3*A6*B1*B2 - A1*A2*B3*B6 + A0**2*B4*B8,
-                    -A5*A8*B0*B1 + A3*A7*B2**2 + A2**2*B3*B7 - A0*A1*B5*B8,
-                    A3*A8*B1**2 - A4*A7*B0*B2 - A0*A2*B4*B7 + A1**2*B3*B8,
-                    -A7*A8*B0*B3 + A6**2*B1*B5 + A1*A5*B6**2 - A0*A3*B7*B8,
-                    A8**2*B0*B4 - A6*A7*B2*B5 - A2*A5*B6*B7 + A0*A4*B8**2,
-                    -A6*A8*B1*B4 + A7**2*B0*B5 + A0*A5*B7**2 - A1*A4*B6*B8,
-                    A1*A8*B3**2 - A0*A6*B4*B5 - A4*A5*B0*B6 + A3**2*B1*B8,
-                    -A2*A8*B3*B4 + A0*A7*B5**2 + A5**2*B0*B7 - A3*A4*B2*B8,
-                    A0*A8*B4**2 - A1*A7*B3*B5 - A3*A5*B1*B7 + A4**2*B0*B8]
-        mat = parent.addition_matrix()
-        if mat.is_zero():
-            raise NotImplementedError("no addition law for reducible, non-product surfaces")
-        vec1, vec2 = self.vector_form(), other.vector_form()
-        return [vec2[i] * mat * vec1[i] for i in range(9)]
+        return self._parent._raw_add(self, other)
 
     def _translate(self, t):
         """
@@ -1520,9 +1845,12 @@ class AbelianSurfaceHessianPoint(SageObject):
         sv = parent._cubical_s(diff)
         if sv != 0:
             return parent([c / sv for c in self._raw_add(other)], check=False)
-        for t in product(range(3), repeat=4):
-            if t == (0, 0, 0, 0):
+        # s(X) = c * X00, and the translations by Q1, Q2 are scalings that fix X00,
+        # so only the translations by P1, P2 (permutations) can make s nonzero
+        for a, b in product(range(3), repeat=2):
+            if (a, b) == (0, 0):
                 continue
+            t = (a, b, 0, 0)
             sv = parent._cubical_s(diff._translate(t))
             if sv != 0:
                 R = parent([c / sv for c in self._translate(t)._raw_add(other)], check=False)
@@ -1802,14 +2130,22 @@ class AbelianSurfaceHessianPoint(SageObject):
                 result.append(vec2[i] * mat * vec1[i])
 
             if result == [0, 0, 0, 0, 0, 0, 0, 0, 0]:
-                # TODO: strange bug, should explore more
-                # print(f"strange bug with {self} + {other}")
-                
-                # this workaround seems to often work
-                S = self._parent.random_point()
-                return (self + S) + (other + -S)
+                # This is not a bug: F(P,Q) = s(P-Q) * (P+Q) is zero when s(P-Q) = 0,
+                # i.e. when the 0-th coordinate of P-Q is zero. On the odd model this
+                # happens for every doubling, since s(T) = 0 (T has x0 = 0).
+                # As in cubical_add, we translate by a 3-torsion point t instead:
+                # F(P+t, Q) = s(P-Q+t) * (P+Q+t), and translate back.
+                # (the translations by Q1, Q2 are scalings, which fix x0, so they cannot help)
+                for a, b in product(range(3), repeat=2):
+                    if (a, b) == (0, 0):
+                        continue
+                    t = (a, b, 0, 0)
+                    result = self._parent._raw_add(self._translate(t), other)
+                    if result != [0, 0, 0, 0, 0, 0, 0, 0, 0]:
+                        return self._parent(result)._untranslate(t)
+                raise ValueError("F vanishes on all 3-torsion translates")
 
-            return self._parent(result)       
+            return self._parent(result)
 
         if self._parent.is_product():
             # when the surface is reducible

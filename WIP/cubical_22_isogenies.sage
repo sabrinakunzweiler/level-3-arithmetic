@@ -47,7 +47,10 @@ A third entry point drops the square entirely:
                     single chain.  `all_kernels(S)` lists them, `test_codomains(S)`
                     runs the formula at P = 0 against Richelot for each.
 
-Run with:   PYTHONPATH=. sage cubical_22_isogenies.sage
+Run from the repository root with:
+    PYTHONPATH=. sage -c "load('WIP/cubical_22_isogenies.sage')"
+
+(Examples/Example_22-isogenies.sage is the short version of the demo below.)
 """
 
 from isogeny_chain_dim2 import *

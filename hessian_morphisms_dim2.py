@@ -266,14 +266,20 @@ class AbelianSurfaceHessianFormHom(Morphism):
         if not self._codomain:
             # TODO: check if this actually works when we land on a product
             # in particular, if the neutral element is OK
-            self._codomain = AbelianSurfaceHessianForm([new_d, new_h], omega=self._domain._omega)
+            # the codomain has the same model as the domain
+            self._codomain = self._domain._new_surface([new_d, new_h], omega=self._domain._omega)
             self._codomain._neutral_element = self._codomain(new_OO._coords)
             
             # overwrite in this case, for some reason this only works when we 
             # set the neutral element first, and then overwrite it
             if self._codomain.is_reducible() and new_d[3] == new_d[4]:
                 self._codomain._neutral_element = self._codomain((0, 0, 0, 0, 1, -1, 0, -1, 1))
-                
+
+            # the natural zero of the domain is mapped to that of the codomain
+            # (if none was set it is the neutral element, which is already handled)
+            if self._domain._natural_zero is not None:
+                self._codomain._natural_zero = self(self._domain._natural_zero)
+
         # TODO:check if the following works
         self._domain._phi = self
 

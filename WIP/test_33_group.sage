@@ -1,6 +1,6 @@
 from itertools import product
 
-load("isogeny_chain_dim2.sage")
+from isogeny_chain_dim2 import *
 
 k = 10
 p = 8*3^k - 1
@@ -26,7 +26,7 @@ b = 1 + 3*b # need b!=0, so that the first isogeny is non-diagonal.
 
 # (3^k,3^k)- group on (E1 x E2) in Hessian form (+ auxiliary information)
 # where the group is <(P1 + c*Q1, b*Q2),(b*Q1, P2 + a*Q2)
-(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c))
+(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c),E1,E2)
 
 A = R._parent; A
 

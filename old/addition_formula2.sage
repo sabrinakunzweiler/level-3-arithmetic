@@ -95,82 +95,10 @@ def F2(P, Q, odd_two_torsion_point):
     vec1, vec2 = vector_form(P), vector_form(Q)
     return [vec2[i] * mat * vec1[i] for i in range(9)]
 
-def cADD(P, Q, PmQ, odd_two_torsion_point):
-    """
-    Cubical differential addition for the law with neutral element T:
-    returns the cubical point (P (+) Q)~ given P~, Q~ and (P (-) Q)~.
-
-    If s2 vanishes at P (-) Q, we conjugate by a 3-torsion translation M_t
-    (Robert, Lemma 4.12): (P (+) Q)~ = M_t^{-1} F2(M_t P~, Q~) / s2(M_t (P (-) Q)~).
-    """
-    B = P._parent
-    sv = s2(PmQ, odd_two_torsion_point)
-    if sv != 0:
-        return B([c / sv for c in F2(P, Q, odd_two_torsion_point)], check=False)
-    for t in product(range(3), repeat=4):
-        if t == (0, 0, 0, 0):
-            continue
-        sv = s2(PmQ._translate(t), odd_two_torsion_point)
-        if sv != 0:
-            R = B([c / sv for c in F2(P._translate(t), Q, odd_two_torsion_point)], check=False)
-            return R._untranslate(t)
-    raise ValueError("s2 vanishes on all 3-torsion translates")
-
-def add_any(P, Q, odd_two_torsion_point):
-    """
-    Some lift of P (+) Q (projectively correct, not cubical). Unlike add(), this
-    also works when s2(P (-) Q) = 0, by conjugating with a 3-torsion translation.
-    """
-    B = P._parent
-    for t in product(range(3), repeat=4):
-        R = F2(P._translate(t), Q, odd_two_torsion_point)
-        if any(c != 0 for c in R):
-            return B(R, check=False)._untranslate(t)
-    raise ValueError("F2 vanishes on all 3-torsion translates")
-
-def cDBL(P, odd_two_torsion_point):
-    """ Cubical doubling (P (+) P)~ = cADD(P~, P~, T~)"""
-    T = odd_two_torsion_point
-    return cADD(P, P, T, T)
-
-def cLADDER(Q, X, QX, n, odd_two_torsion_point):
-    """
-    Cubical three-point ladder (Robert, Algorithm 4.2) 
-    """
-    T = odd_two_torsion_point
-    R0, R1, S = T, Q, QX
-    for bit in (ZZ(n - 1).bits()[::-1] if n > 1 else []):
-        if bit == 0:
-            R0, R1, S = cDBL(R0, T), cADD(R1, R0, Q, T), cADD(S, R0, QX, T)
-        else:
-            R0, R1, S = cADD(R1, R0, Q, T), cDBL(R1, T), cADD(S, R1, X, T)
-    return R1, S
-
-def cTATE(Q, X, n, odd_two_torsion_point, QX=None):
-    """
-    Non-reduced n-Tate pairing e_n(Q, X) for 3 not dividing n, where Q, X are
-    points of the coset (i.e. Q = Q0 + T, X = X0 + T for points Q0, X0 of the
-    abelian surface, Q0 of order n). The cubical monodromy gives the pairing of
-    the level-3 line bundle, i.e. e_n^3; we return its (3^-1 mod n)-th power.
-    """
-    T = odd_two_torsion_point
-    assert n % 3 != 0, "3 | n needs the theta-group translation; not implemented here"
-    if QX is None:
-        QX = add_any(Q, X, T)                        # Q (+) X, any lift
-    nQ, nQX = cLADDER(Q, X, QX, n, T)
-    lam0 = nQ.get_ratio(T)                           # n Q~       = lam0 * T~
-    lam1 = nQX.get_ratio(X)                          # (n Q (+) X)~ = lam1 * X~
-    return (lam1 / lam0) ** ZZ(inverse_mod(3, n))
-
-def cWEIL(P, Q, n, odd_two_torsion_point):
-    """
-    n-Weil pairing e_n(P, Q) (3 not dividing n) as the ratio of two cubical
-    Tate pairings with the same lifts P~, Q~ and (P (+) Q)~.
-    P, Q are points of the coset (P = P0 + T, Q = Q0 + T).
-    """
-    T = odd_two_torsion_point
-    PQ = add_any(P, Q, T)
-    return cTATE(P, Q, n, T, PQ) / cTATE(Q, P, n, T, PQ)
+### The cubical addition, doubling, ladder and pairings built on s2 and F2 are
+### now the methods of OddHessianSurface (hessian_arithmetic_dim2.py), inherited
+### from HessianCore: cubical_add, cubical_dbl, cubical_ladder, tate_pairing,
+### weil_pairing, ... Here we only keep the formulas, and test the class against them.
 
 ### Let's test the formula
 
@@ -402,36 +330,46 @@ def test_cubical_pairings():
     B = Phi.codomain()
     assert B.is_irreducible()
 
-    # the odd two torsion point T (neutral element of the law of this file)
+    # the odd two torsion point T, and the odd model of B with T as neutral element
     TT1 = E1.torsion_basis(2)[0]
     T = Phi(A([H2(E2.zero()), H1(TT1)]))
+    O = B.to_odd(T)
+    assert O.parity() == "odd" and O.zero().same_point(T)
 
-    # following Damien, we should get exactly the same affine lifts no matter which 
+    # the class uses the formulas of this file
+    P, Q = O.random_point(), O.random_point()
+    assert O.addition_matrix() == add_M(*O.short_zero())
+    assert P._raw_add(Q) == F2(P, Q, O.zero())
+    assert O._cubical_s(P) == s2(P, O.zero())
+    print("addition matrix, F and s of the class agree with the formulas of this file")
+
+    # following Damien, we should get exactly the same affine lifts no matter which
     # approach to doubling and adding we take
-    X = B.random_point() + T
-    X2 = cDBL(X, T)
-    X3 = cADD(X2, X, X, T)
-    assert cDBL(X2, T)._coords == cADD(X3, X, X2, T)._coords        # 4X two ways
-    assert cADD(X3, X2, X, T)._coords == cADD(cDBL(X2, T), X, X3, T)._coords   # 5X two ways
-    assert cADD(X, T, X, T).get_ratio(X) == 1                      # X (+) T = X
+    X = O((B.random_point() + T)._coords)
+    X2 = X.cubical_dbl()
+    X3 = X2.cubical_add(X, X)
+    assert X2.cubical_dbl()._coords == X3.cubical_add(X, X2)._coords        # 4X two ways
+    assert X3.cubical_add(X2, X)._coords == X2.cubical_dbl().cubical_add(X, X3)._coords   # 5X two ways
+    assert X.cubical_add(O.zero(), X).get_ratio(X) == 1                      # X (+) T = X
     print("same affine lifts regardless of addition for (4X, 5X, X (+) T) OK")
 
-    # Tate pairings: compare with the cubical pairings of hessian_arithmetic_dim2
+    # Tate pairings: the odd model against the even model B
     for n in [2, 4, 8]:
         for i in range(5):
             Q0 = (N // n) * B.random_point()
             X0 = B.random_point()
-            mine = cTATE(Q0 + T, X0 + T, n, T) ** ((q - 1) // n)
+            mine = O((X0 + T)._coords).reduced_tate_pairing(O((Q0 + T)._coords), n)
             assert mine == X0.reduced_tate_pairing(Q0, n)
-    print("Tate pairings agree with tate_pairing in hessian_arithmetic_dim2")
+    print("Tate pairings of the odd model agree with those of the even model")
 
     # Weil pairings
     for n in [2, 4, 8]:
         for i in range(5):
             P0 = (N // n) * B.random_point()
             Q0 = (N // n) * B.random_point()
-            assert cWEIL(P0 + T, Q0 + T, n, T) == P0.weil_pairing(Q0, n)
-    print("Weil pairings agree with weil_pairing in hessian_arithmetic_dim2")
+            mine = O((P0 + T)._coords).weil_pairing(O((Q0 + T)._coords), n)
+            assert mine == P0.weil_pairing(Q0, n)
+    print("Weil pairings of the odd model agree with those of the even model")
     return True
 
 print(f"addition works: {test_addition()}")

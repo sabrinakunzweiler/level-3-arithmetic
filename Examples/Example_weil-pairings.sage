@@ -1,6 +1,6 @@
 from itertools import product
 
-load("isogeny_chain_dim2.sage")
+from isogeny_chain_dim2 import *
 
 # Cubical n-Weil pairings on abelian surfaces in Hessian form.
 # Run from the repository root:  sage Examples/Example_weil-pairings.sage
@@ -34,7 +34,7 @@ b = ZZ.random_element(3^(k-2))
 c = ZZ.random_element(3^(k-1))
 b = 1 + 3*b # need b!=0, so that the first isogeny is non-diagonal.
 
-(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c))
+(R,S),(R_9,S_9) = translate_to_Hessian((P1,P2,Q1,Q2),k,(a,b,c),E1,E2)
 
 A = R._parent      # the product E2 x E1 in Hessian form
 H2,H1 = A._elliptic_curves

@@ -1,5 +1,5 @@
 # Example (Section 7)
-load("isogeny_chain_dim2.sage")
+from isogeny_chain_dim2 import *
 
 # Setup
 Fp = FiniteField(2*5*3^3-1)
