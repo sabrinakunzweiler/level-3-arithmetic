@@ -4,21 +4,23 @@ done:
  - similarly for the Hessian H1 of the curve E1, instead of H.map_point(P1) could simply be H(P1)
  - return associated kernel together with jacobian from hesse
  - random sampling (sample on kummer and push back to Hessian)
+ - pairings of degree 3 together with isotropy test of (3,3)-subgroups
+ - cubical arithmetic
+ - general n-pairings, both Tate and Weil
 
 low hanging fruit
- - pairings of degree 3 together with isotropy test of (3,3)-subgroups
  - simplyify canonical_isogeny
-
-bit difficult
  - lift_x analogue?
 
 more difficult
- - addition on H
+ - prove addition on H
  - morphism between H.jacobian() and H
  - given hyperell curve C, return Hessian
- - cubical arithmetic
- - general degree pairings on H
- - (2,2)-isogenies
+ 
+(2,2)-isogenies (mostly done!):
+ - ensure complete functionality
+ - point evaluation
+ - add to class, instead of as separate example file
 
 edge cases in addition (see restructure_hessian_classes.md, "Edge cases in addition")
  - (done) P + P on the odd model went through the random-S fallback in __add__; now the 3-torsion translation

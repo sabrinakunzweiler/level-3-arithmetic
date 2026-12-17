@@ -2,6 +2,7 @@
 # Run every tests/test_*.sage (and with --examples also the fast Examples/).
 # Usage:   tests/run_all.sh [--examples] [test_name ...]
 #          SEED=3 tests/run_all.sh        # other random surfaces
+#          TIMEOUT=60 tests/run_all.sh    # seconds per test (default 300)
 cd "$(dirname "$0")/.."
 export PYTHONPATH=.
 
@@ -18,7 +19,7 @@ fi
 failed=0
 for f in $files; do
   start=$(date +%s)
-  if out=$(sage -c "load('$f')" 2>&1); then
+  if out=$(timeout ${TIMEOUT:-300} sage -c "load('$f')" 2>&1); then
     echo "PASS  $f  ($(( $(date +%s) - start ))s)"
   else
     echo "FAIL  $f"
