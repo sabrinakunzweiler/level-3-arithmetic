@@ -11,16 +11,30 @@ done:
 low hanging fruit
  - simplyify canonical_isogeny
  - lift_x analogue?
+ - add invariants
 
 more difficult
  - prove addition on H
  - morphism between H.jacobian() and H
  - given hyperell curve C, return Hessian
- 
+ - complete (ell, ell)-isogenies
+
 (2,2)-isogenies (mostly done!):
  - ensure complete functionality, e.g. given kernel K on odd model H, move to the right even model J, map K, compute J/K, move back to right odd model H
- - point evaluation
+ - point evaluation (cubical_22 still raises NotImplementedError for X != 0); also needed to get the
+   codomain's natural zero = phi(natural zero), i.e. to "move back"
  - add to class, instead of as separate example file
+ - what is solved: the codomain at origin P = 0 (choose an even origin among the 10 so the kernel has no odd
+   point; the 10 origins x 6 kernels give all 15 Richelot codomains). What is not: the point map, only the
+   absolute invariants of the codomain are checked, not its theta/level-3 structure, and there is no
+   commuting-square check for non-natural origins (setup_graph in WIP/cubical_22_isogenies.sage)
+ - sign pattern X^2 +- K1^2 +- K2^2 +- K3^2 is not canonical: of the 8 patterns 4 work (the product constraint),
+   and on chain seed 35 the default one gives the zero vector (the example falls back to a second one).
+   Find the rule that picks the lifts K1~,K2~,K3~ and the signs
+ - chain seed 35: odd origins also give valid theta nulls there (18 of 90 (T, kernel) pairs), on generic chains
+   never (0 of 90). Unexplained, maybe an extra automorphism; so "odd origin never works" is only generic
+ - some chains have a degenerate (product of elliptic curves) Richelot codomain, the formula needs an
+   irreducible one; Example_22-isogenies retries until all 15 are irreducible
 
 edge cases in addition (see restructure_hessian_classes.md, "Edge cases in addition")
  - (done) P + P on the odd model went through the random-S fallback in __add__; now the 3-torsion translation
@@ -28,14 +42,35 @@ edge cases in addition (see restructure_hessian_classes.md, "Edge cases in addit
    and the self == other case; same idea should apply, but not looked at yet
 
 cleanup / things to look at
- - isogeny_chain_dim2.py and .sage are duplicates with different translate_to_Hessian signatures
-   (.py takes E1, E2; .sage does not); the Examples load the .sage, the old harness imported the .py
- - scratch-like examples: work_on_addition_formula.sage, back_to_hessian.sage, test_33_group.sage;
+ - (done) isogeny_chain_dim2.py is the single chain module now (the .sage version is in old/)
+ - scratch-like files in WIP/: work_on_addition_formula.sage, back_to_hessian.sage, test_33_group.sage;
    Example_product_isogeny and back_to_hessian fail on untouched code too
- - README does not list Example_22-isogenies and Example_odd-model yet
+ - README does not list Example_22-isogenies and Example_odd-model yet; the regression-check list in
+   restructure_hessian_classes.md still names the old paths
+ - tests/ (run with tests/run_all.sh, --examples to include the Examples, SEED=n, TIMEOUT=s): add a test
+   whenever new core functionality lands; Example_n-pairings is not run by it (slow)
  - the chain setup (compute_isogeny_chain) fails randomly in about 1 of 80 runs (all-zero scalars in
    hessian_morphisms_dim2.py _scale), also on untouched code; so does any example that builds a chain
  - not covered in Example_odd-model: pushing an odd model through an isogeny chain (codomain gets
    phi(T)), excellent_lift for n = 3, pairings with 3 | n
  - product-surface __add__ fallback (see above); optional HessianGeometric split (step 8 of the
    restructure doc)
+
+translations / models (AbelianSurfaceHessianTranslation, H.translate_by(Q), to_even, to_odd)
+ - (done) class fixed and tested (tests/test_translation.sage); to_even / to_odd return the surface only,
+   the morphism is H.translate_by(Q); translating to a model's own even zero returns that model itself
+ - translations are only for two-torsion Q (a model needs a two-torsion neutral element); composition
+   f2 * f1 is the translation by the coordinates of f2's point, not the sum
+ - OddHessianSurface._new_surface is still a TODO(odd): build the even codomain, push T through phi, then
+   EvenHessianSurface(args, omega).to_odd(phi(T))  (to_odd returns the surface, so this works as written)
+ - the EXAMPLES block of AbelianSurfaceHessianTranslation needs an H, so it is not a runnable doctest
+ - to_even / to_odd on the odd model through an isogeny chain is untested (see above)
+
+geometry of infinity
+ - recover the invariants of C from h using the trick: Theta_H = H cap {u proportional to h}, e.g. the lift
+   of h from the even Kummer variety back to H, is the embedded curve;
+   its double cover structure should give the Igusa(-Clebsch) invariants of C directly from (d, h), compare with
+   H.curve() (which uses the Nasserden G, H formulas)
+ - understand why h is the right point (derive it), and whether the Kummer surface is singular at h 
+ - k = 2 / split case: the zero lies on infinity there, run the same test with a product H' (pullback_test needs an
+   irreducible H')
