@@ -194,7 +194,7 @@ print("the 6 codomains are distinct Richelot isogenies of H")
 # random chain the formula then gives no theta null point at all (we have seen
 # one unusual chain out of twelve where some kernels do work).
 T = H.odd_two_torsion_points()[0]
-O, _ = H.to_odd(T)
+O = H.to_odd(T)
 works = 0
 for label, (K1, K2) in kernels:
     ker_odd = [O((K + T)._coords) for K in (K1, K2)]
@@ -213,7 +213,7 @@ print("odd origin: every kernel has exactly one odd point; theta null point for 
 all_codomains = []
 for S in H.even_two_torsion_points():
     S = H(S._coords)
-    HS, _ = H.to_even(S)    # the same surface, with S as neutral element
+    HS = H.to_even(S)       # the same surface, with S as neutral element
     for label, (K1, K2) in kernels:
         ker_S = [HS((K + S)._coords) for K in (K1, K2)]
         if odd_count(ker_S) == 0:

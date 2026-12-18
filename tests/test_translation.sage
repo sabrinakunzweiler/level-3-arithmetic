@@ -26,8 +26,10 @@ for Q, parity in [(S1, "even"), (T1, "odd")]:
     assert f.translation_point().same_point(Q)
     assert "Translation by" in repr(f)
     # it is the model that to_even / to_odd give
-    model, Φ = H.to_even(S1) if parity == "even" else H.to_odd(T1)
-    assert same_model(C, model) and Φ.domain() is H and Φ.translation_point().same_point(Q)
+    model = H.to_even(S1) if parity == "even" else H.to_odd(T1)
+    Φ = H.translate_by(Q)
+    assert same_model(C, model) and same_model(Φ.codomain(), model)
+    assert Φ.domain() is H and Φ.translation_point().same_point(Q)
     assert all(Φ(P) == f(P) for P in pts)
 print("  codomain is a new model, the domain is unchanged")
 
@@ -72,7 +74,7 @@ for Q1, Q2 in [(S1, S2), (S1, T1), (T1, S1), (T1, T2), (T1, Z), (S1, Z)]:
 print("  composition (even/odd, all parities)")
 
 # starting from an odd model
-O, _ = H.to_odd(T1)
+O = H.to_odd(T1)
 for Q in (S1, T2):
     f = Translation(O, Q)
     assert f.domain() is O and f.codomain().zero().same_point(Q)

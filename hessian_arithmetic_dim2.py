@@ -858,37 +858,41 @@ class HessianCore(AlgebraicScheme_subscheme_projective):
     def to_odd(self, T):
         """
         Return the odd model of the same surface, whose neutral element is the
-        odd two-torsion point T, together with the translation self -> odd model.
-        Only the group law changes, not the equations.
+        odd two-torsion point T. Only the group law changes, not the equations.
 
         This works from an even and from an odd model: being two-torsion does
         not depend on the neutral element, which is itself two-torsion.
 
-        OUTPUT: the pair (odd model, AbelianSurfaceHessianTranslation)
+        The morphism self -> odd model is self.translate_by(T).
         """
-        from hessian_morphisms_dim2 import AbelianSurfaceHessianTranslation
         assert self.is_irreducible()
         assert T._coords[0] == 0, "T is not an odd two-torsion point"
-        translation = AbelianSurfaceHessianTranslation(self, T)
-        return translation.codomain(), translation
+        return self.translate_by(T).codomain()
 
     def to_even(self, S=None):
         """
         Return the even model of the same surface, whose neutral element is the
-        even two-torsion point S, together with the translation self -> even model.
-        By default S is the natural zero.
+        even two-torsion point S. By default S is the natural zero.
         The natural zero is kept, also when S is a different even point.
 
-        OUTPUT: the pair (even model, AbelianSurfaceHessianTranslation)
+        The morphism self -> even model is self.translate_by(S).
         """
-        from hessian_morphisms_dim2 import AbelianSurfaceHessianTranslation
         if S is None:
             S = self.natural_zero()
         if S is None:
             raise ValueError("no natural zero, so S has to be given")
         assert S._coords[0] != 0, "S is not an even two-torsion point"
-        translation = AbelianSurfaceHessianTranslation(self, S)
-        return translation.codomain(), translation
+        return self.translate_by(S).codomain()
+
+    def translate_by(self, Q):
+        """
+        Return the translation P -> P + Q for a two-torsion point Q, as a morphism
+        from self to the model of the same surface with neutral element Q
+        (an AbelianSurfaceHessianTranslation). The codomain is odd or even
+        according to Q; it is what to_odd / to_even return.
+        """
+        from hessian_morphisms_dim2 import AbelianSurfaceHessianTranslation
+        return AbelianSurfaceHessianTranslation(self, Q)
 
     def _cubical_s_form(self):
         """

@@ -50,8 +50,11 @@ T = Phi(A([H2(E2.zero()), H1(TT1)]))
 assert T[0] == 0
 assert any(T.same_point(S) for S in odds)
 
-# the odd model: same surface, neutral element T, together with the translation Φ: H -> O
-O, Φ = H.to_odd(T)
+# the odd model: same surface, neutral element T. The morphism H -> O, P |-> P + T,
+# is H.translate_by(T)
+O = H.to_odd(T)
+Φ = H.translate_by(T)
+assert Φ.codomain() == O and Φ(H.zero()).same_point(T)
 print(O)
 print("parity:", O.parity())
 assert O.zero().same_point(T)
@@ -129,19 +132,21 @@ print("Tate and Weil pairings of the odd model agree with the even model")
 print("natural zero is the neutral element of H:", H.natural_zero().same_point(H.zero()))
 assert O.natural_zero().same_point(H.natural_zero())
 
-# back to the original even model (this returns H itself) and the translation Ψ: O -> H
-H0, Ψ = O.to_even()
-assert H0 is H
+# back to the original even model (this returns H itself); the morphism O -> H is
+# the translation by the natural zero
+assert O.to_even() is H
+Ψ = O.translate_by(H.natural_zero())
+assert Ψ.codomain() is H
 
 # any even two-torsion point is a possible neutral element too, and so is any
 # odd one, from any model. The natural zero stays the same throughout.
 S = [S for S in evens if not S.same_point(H.zero())][0]
-H_S, _ = H.to_even(S)
+H_S = H.to_even(S)
 assert H_S.parity() == "even" and H_S != H
 assert H_S.natural_zero().same_point(H.natural_zero())
 
 T2 = [T2 for T2 in odds if not T2.same_point(T)][0]
-O2, _ = O.to_odd(T2)
+O2 = O.to_odd(T2)
 assert O2.parity() == "odd" and O2 != O
-assert O2.to_even()[0] is H
+assert O2.to_even() is H
 print("moving between models works")
