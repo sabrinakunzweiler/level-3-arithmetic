@@ -858,34 +858,37 @@ class HessianCore(AlgebraicScheme_subscheme_projective):
     def to_odd(self, T):
         """
         Return the odd model of the same surface, whose neutral element is the
-        odd two-torsion point T. Only the group law changes, not the equations.
+        odd two-torsion point T, together with the translation self -> odd model.
+        Only the group law changes, not the equations.
 
         This works from an even and from an odd model: being two-torsion does
         not depend on the neutral element, which is itself two-torsion.
+
+        OUTPUT: the pair (odd model, AbelianSurfaceHessianTranslation)
         """
+        from hessian_morphisms_dim2 import AbelianSurfaceHessianTranslation
         assert self.is_irreducible()
-        T = self(T._coords)    # a point of self, whatever its parent was
-        assert T + T == self.zero()
-        return OddHessianSurface(self._even_model(), T)
+        assert T._coords[0] == 0, "T is not an odd two-torsion point"
+        translation = AbelianSurfaceHessianTranslation(self, T)
+        return translation.codomain(), translation
 
     def to_even(self, S=None):
         """
         Return the even model of the same surface, whose neutral element is the
-        even two-torsion point S. By default S is the natural zero.
+        even two-torsion point S, together with the translation self -> even model.
+        By default S is the natural zero.
         The natural zero is kept, also when S is a different even point.
+
+        OUTPUT: the pair (even model, AbelianSurfaceHessianTranslation)
         """
+        from hessian_morphisms_dim2 import AbelianSurfaceHessianTranslation
         if S is None:
             S = self.natural_zero()
         if S is None:
             raise ValueError("no natural zero, so S has to be given")
-        even = self._even_model()
-        if S.same_point(even.zero()):
-            return even
-        # S has to be an even two-torsion point
-        S = self(S._coords)
-        assert S._coords[0] != 0 and S + S == self.zero()
-        return EvenHessianSurface([self._d, self._h], omega=getattr(self, "_omega", None),
-                                  OO=list(S._coords), natural_zero=self.natural_zero())
+        assert S._coords[0] != 0, "S is not an even two-torsion point"
+        translation = AbelianSurfaceHessianTranslation(self, S)
+        return translation.codomain(), translation
 
     def _cubical_s_form(self):
         """

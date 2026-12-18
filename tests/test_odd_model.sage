@@ -17,13 +17,14 @@ print("  10 even and 6 odd two-torsion points")
 
 # an odd model: same surface, neutral element T
 T = H(odds[0]._coords)
-O = H.to_odd(T)
+O, Φ = H.to_odd(T)
+assert Φ.domain() is H and Φ.codomain() is O
 assert O.parity() == "odd" and H.parity() == "even"
 assert "Odd" in repr(O) and "Even" in repr(H)
 assert O.zero().same_point(T)
 assert O._d == H._d and O._h == H._h
 # models with a different neutral element are different
-assert O != H and H == H and H.to_even(H(evens[1]._coords)) != H
+assert O != H and H == H and H.to_even(H(evens[1]._coords))[0] != H
 assert hash(O) == hash(O)
 print("  to_odd, parity, repr, equality")
 
@@ -55,7 +56,7 @@ print("  points of different models cannot be added")
 M = O.addition_matrix()
 assert M == -M.transpose() and all(M[i,i] == 0 for i in range(4))
 for Ti in odds:
-    Oi = H.to_odd(H(Ti._coords))
+    Oi, _ = H.to_odd(H(Ti._coords))
     form = Oi._cubical_s_form()
     assert form[0] == Oi._s_coefficient() and all(v == 0 for v in list(form)[1:])
 print("  s-coefficient of all six odd models agrees with the fitted s-form")
@@ -81,15 +82,18 @@ print("  Tate and Weil pairings agree with the even model")
 # moving between models; the natural zero never moves
 nz = H.natural_zero()
 assert O.natural_zero().same_point(nz)
-assert O.to_even() is H
+H0, Ψ0 = O.to_even()
+assert H0 is H and Ψ0.domain() is O and Ψ0.codomain() is H and Ψ0.translation_point().same_point(nz)
 S = H(evens[1]._coords) if not evens[1].same_point(Z) else H(evens[2]._coords)
-HS = H.to_even(S)
+HS, Ψ = H.to_even(S)
+assert Ψ.domain() is H and Ψ.codomain() is HS and Ψ(Z).same_point(S)
 assert HS.parity() == "even" and HS.zero().same_point(S)
-assert HS.natural_zero().same_point(nz) and HS.to_even() is not HS
+assert HS.natural_zero().same_point(nz) and HS.to_even()[0] is not HS
 T2 = H(odds[1]._coords)
-O2 = O.to_odd(T2)
+O2, Φ2 = O.to_odd(T2)
+assert Φ2.domain() is O and Φ2.codomain() is O2
 assert O2.parity() == "odd" and O2.zero().same_point(T2) and O2 != O
-assert O2.natural_zero().same_point(nz) and O2.to_even().zero().same_point(nz)
+assert O2.natural_zero().same_point(nz) and O2.to_even()[0].zero().same_point(nz)
 # the law of HS is the even law shifted by S
 P, Q = [HS(H.random_point()._coords) for j in range(2)]
 assert (P + Q).same_point(H(P._coords) + H(Q._coords) + S)

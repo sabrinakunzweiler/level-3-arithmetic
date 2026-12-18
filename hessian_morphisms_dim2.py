@@ -12,6 +12,7 @@ from sage.structure.element import RingElement
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 
 from hessian_arithmetic_dim2 import AbelianSurfaceHessianForm
+from hessian_arithmetic_dim2 import EvenHessianSurface, OddHessianSurface
 from hessian_arithmetic_dim2 import AbelianSurfaceHessianPoint
 
 
@@ -481,3 +482,117 @@ class AbelianSurfaceHessianFormCompositeHom(Morphism):
         
         invS.reverse()
         return AbelianSurfaceHessianFormCompositeHom(invS)
+
+
+class AbelianSurfaceHessianTranslation(Morphism):
+    """
+    Translation P ↦ P + Q by a two-torsion point Q of an abelian surface in Hessian form.
+    This is the change of model from the surface with neutral element O to the
+    same surface with neutral element Q.
+    """
+
+    def __init__(self, domain, translation_point):
+        r"""
+        Constructor for translations of an abelian surfaces in Hessian form.
+
+        The codomain is built here from the surface classes, and not with
+        to_even / to_odd, since those are meant to use this class.
+
+        INPUT:
+
+            - domain: The domain of the morphism (a p.p.a.s. in Hessian form)
+            - translation_point: the two-torsion point Q by which to translate.
+              The codomain is the model of the same surface with neutral
+              element Q: odd if Q is of the shape (0, ...), even otherwise.
+
+        EXAMPLES::
+
+            sage: # H: an irreducible surface, e.g. the codomain of a chain, see Examples/Example_dim2.sage
+            sage: S = H.even_two_torsion_points()[1]
+            sage: f = AbelianSurfaceHessianTranslation(H, S)
+            sage: f.codomain().zero() == f.codomain()(S._coords)
+            True
+            sage: f(H.zero()) == f.codomain().zero()
+            True
+            sage: f.inverse().codomain() == H
+            True
+            sage: (f.inverse() * f)(H.zero()) == H.zero()
+            True
+
+        Translating by an odd two-torsion point T gives the odd model::
+
+            sage: T = H.odd_two_torsion_points()[0]
+            sage: AbelianSurfaceHessianTranslation(H, T).codomain()
+            Abelian surface in Odd Hessian form with coefficients ...
+        """
+
+        self._domain = domain
+        self._base_ring = domain._base_ring
+        self._old_OO = domain._neutral_element
+        Q = domain(translation_point._coords)    # a point of the domain, whatever its parent was
+        assert Q + Q == domain.zero(), "the translation point is not a two-torsion point"
+        even = domain._even_model()
+        if Q._coords[0] == 0:
+            self._codomain = OddHessianSurface(even, Q)
+        elif Q.same_point(even.zero()):
+            self._codomain = even
+        else:
+            self._codomain = EvenHessianSurface([domain._d, domain._h], omega=getattr(domain, "_omega", None),
+                                                OO=list(Q._coords), natural_zero=domain.natural_zero())
+        self._translation_point = Q
+
+    def codomain(self):
+        """
+        Return the codomain of `self`
+        """
+        return self._codomain
+
+    def domain(self):
+        """
+        Return the domain of `self`
+        """
+        return self._domain
+
+    def translation_point(self):
+        """
+        Return the point Q by which we translate (a point of the domain).
+        """
+        return self._translation_point
+
+    def _repr_(self):
+        """
+        String representation.
+        """
+        s = "Translation by " + str(self._translation_point) + " on " + str(self.domain())
+        return s
+
+    def __call__(self, P):
+        """
+        Return the image of the point P of the domain, as a point of the codomain.
+        This is P + Q in the group law of the domain.
+        """
+        assert P._parent == self.domain(), "the point is not on the domain"
+        return self.codomain()((P + self._translation_point)._coords)
+
+    def inverse(self):
+        """
+            Return the inverse translation of self: the change of model back
+            to the old neutral element, so P ↦ P - Q (in the group law of the codomain).
+        """
+        return AbelianSurfaceHessianTranslation(self.codomain(), self._old_OO)
+
+    def __mul__(self, other):
+        """
+            Return the composition self ∘ other, which is again a translation.
+
+            The point of self is a point of the codomain of other, whose group law
+            is x ⊕ y = x + y - S1 (S1 the point of other). So the composition is
+            x ↦ (x + S1) + S2 - S1 = x + S2, the translation by the coordinates
+            of the point S2 of self. (Adding the two points would add points of
+            two different group laws.)
+        """
+        if isinstance(other, AbelianSurfaceHessianTranslation):
+            assert other.codomain() == self.domain()
+            return AbelianSurfaceHessianTranslation(other.domain(), self._translation_point)
+        else:
+            raise NotImplementedError("Unclear composition")
