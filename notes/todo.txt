@@ -7,11 +7,13 @@ done:
  - pairings of degree 3 together with isotropy test of (3,3)-subgroups
  - cubical arithmetic
  - general n-pairings, both Tate and Weil
+ - (2,2)-isogenies (see below)
 
 low hanging fruit
  - simplyify canonical_isogeny
  - lift_x analogue?
  - add invariants
+ - simple (3,3)-isogenies via H.isogeny(ker)
 
 more difficult
  - prove addition on H
@@ -20,21 +22,12 @@ more difficult
  - complete (ell, ell)-isogenies
 
 (2,2)-isogenies (mostly done!):
- - ensure complete functionality, e.g. given kernel K on odd model H, move to the right even model J, map K, compute J/K, move back to right odd model H
- - point evaluation (cubical_22 still raises NotImplementedError for X != 0); also needed to get the
-   codomain's natural zero = phi(natural zero), i.e. to "move back"
- - add to class, instead of as separate example file
- - what is solved: the codomain at origin P = 0 (choose an even origin among the 10 so the kernel has no odd
-   point; the 10 origins x 6 kernels give all 15 Richelot codomains). What is not: the point map, only the
-   absolute invariants of the codomain are checked, not its theta/level-3 structure, and there is no
-   commuting-square check for non-natural origins (setup_graph in WIP/cubical_22_isogenies.sage)
- - sign pattern X^2 +- K1^2 +- K2^2 +- K3^2 is not canonical: of the 8 patterns 4 work (the product constraint),
-   and on chain seed 35 the default one gives the zero vector (the example falls back to a second one).
-   Find the rule that picks the lifts K1~,K2~,K3~ and the signs
+ - ensure complete functionality, e.g. given kernel K on odd model H, move to the right even model J, map K, compute J/K (done)
+ - point evaluation (done)
+ - add to class, instead of as separate example file (done)
  - chain seed 35: odd origins also give valid theta nulls there (18 of 90 (T, kernel) pairs), on generic chains
    never (0 of 90). Unexplained, maybe an extra automorphism; so "odd origin never works" is only generic
- - some chains have a degenerate (product of elliptic curves) Richelot codomain, the formula needs an
-   irreducible one; Example_22-isogenies retries until all 15 are irreducible
+ - some chains have a degenerate (product of elliptic curves) Richelot codomain, returns error with all zeroes
 
 edge cases in addition (see restructure_hessian_classes.md, "Edge cases in addition")
  - (done) P + P on the odd model went through the random-S fallback in __add__; now the 3-torsion translation
@@ -42,9 +35,6 @@ edge cases in addition (see restructure_hessian_classes.md, "Edge cases in addit
    and the self == other case; same idea should apply, but not looked at yet
 
 cleanup / things to look at
- - (done) isogeny_chain_dim2.py is the single chain module now (the .sage version is in old/)
- - scratch-like files in WIP/: work_on_addition_formula.sage, back_to_hessian.sage, test_33_group.sage;
-   Example_product_isogeny and back_to_hessian fail on untouched code too
  - README does not list Example_22-isogenies and Example_odd-model yet; the regression-check list in
    restructure_hessian_classes.md still names the old paths
  - tests/ (run with tests/run_all.sh, --examples to include the Examples, SEED=n, TIMEOUT=s): add a test

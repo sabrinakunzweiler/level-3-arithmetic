@@ -16,9 +16,83 @@ from hessian_arithmetic_dim2 import EvenHessianSurface, OddHessianSurface
 from hessian_arithmetic_dim2 import AbelianSurfaceHessianPoint
 
 
-class AbelianSurfaceHessianFormHom(Morphism):
+class AbelianSurfaceHessianMorphism(Morphism):
     """
-    Base class for morphisms of abelian surfaces in Hessian form.
+    Core class for morphisms of abelian surfaces in Hessian form.
+
+    A subclass sets `self._domain` and `self._codomain` and implements
+    `_evaluate(P)` (or overrides `__call__`). The rest is shared.
+    """
+
+    def domain(self):
+        """
+        Return the domain of `self`
+        """
+        return self._domain
+
+    def codomain(self):
+        """
+        Return the codomain of `self`
+        """
+        return self._codomain
+
+    def is_isomorphism(self):
+        """
+        Return True if `self` is an isomorphism.
+        """
+        return False
+
+    def inverse(self):
+        """
+        Return an inverse of the morphism, if it exists.
+        """
+        raise ValueError("Not invertible")
+
+    def dual(self):
+        """
+        Return the dual isogeny of `self`, if it is implemented.
+        """
+        raise NotImplementedError("the dual is not implemented for this morphism")
+
+    def degree(self):
+        """
+        Return the degree of `self`, if it is implemented.
+        """
+        raise NotImplementedError("the degree is not implemented for this morphism")
+
+    def _evaluate(self, P):
+        """
+        Return the image of the point P of the domain.
+        """
+        raise NotImplementedError
+
+    def __call__(self, P):
+        """
+        Return the image of the point P of the domain under the morphism.
+        """
+        assert P._parent == self.domain(), "the point is not on the domain"
+        return self._evaluate(P)
+
+    def _morphism_list(self):
+        """
+        Return the list of morphisms that `self` is the composition of.
+        """
+        return [self]
+
+    def __mul__(self, other):
+        """
+        Return the composition self ∘ other, as a composite morphism.
+        """
+        if not isinstance(other, AbelianSurfaceHessianMorphism):
+            raise NotImplementedError("Unclear composition")
+        assert other.codomain() == self.domain()
+        return AbelianSurfaceHessianFormCompositeHom(other._morphism_list() + self._morphism_list())
+
+
+class AbelianSurfaceHessianFormHom(AbelianSurfaceHessianMorphism):
+    """
+    Morphisms of abelian surfaces in Hessian form given by a keyword:
+    scaling, DFT, negation, scalar multiplication and the (3,3)-isogeny.
     """
 
     def _burkhardt_check(self, scalars):
@@ -281,8 +355,10 @@ class AbelianSurfaceHessianFormHom(Morphism):
             if self._domain._natural_zero is not None:
                 self._codomain._natural_zero = self(self._domain._natural_zero)
 
-        # TODO:check if the following works
-        self._domain._phi = self
+        # `_phi` is the cache of the canonical (3,3)-isogeny of the domain,
+        # which `canonical_isogeny` and `triple` read, so only an isogeny goes there
+        if self._kwd == "isogeny":
+            self._domain._phi = self
 
     def is_isomorphism(self):
         """
@@ -370,27 +446,11 @@ class AbelianSurfaceHessianFormHom(Morphism):
             return self
         else:
             raise ValueError("Not invertible")
-        
-        
-    def __mul__(self, other):
-        """
-            two options: 
-                - other is a hom, return comp hom of two
-                - other is a comp hom, simply concatenate self after
-        """ 
-        if type(other) == AbelianSurfaceHessianFormHom:
-            assert other.codomain() == self.domain()
-            return AbelianSurfaceHessianFormCompositeHom([other, self])
-        elif type(other) == AbelianSurfaceHessianFormCompositeHom:
-            assert other._maps[-1].codomain() == self.domain()
-            return AbelianSurfaceHessianFormCompositeHom(other.maps + [self])
-        else:
-            raise NotImplementedError("Unclear composition")
 
 
 
 
-class AbelianSurfaceHessianFormCompositeHom(Morphism):
+class AbelianSurfaceHessianFormCompositeHom(AbelianSurfaceHessianMorphism):
     """
     Base class to represent composite morphisms of
     abelian surfaces in Hessian form.
@@ -436,22 +496,9 @@ class AbelianSurfaceHessianFormCompositeHom(Morphism):
             P = phi(P)
 
         return P
-    
-    def __mul__(self, other):
-        """
-            two options: 
-                - other is a hom, simply adjoin it in front
-                - other is a comp hom, simply concatenate before
-        """ 
-        if type(other) == AbelianSurfaceHessianFormHom:
-            assert other.codomain() == self._maps[0].domain()
-            return AbelianSurfaceHessianFormCompositeHom([other] + self._maps)
-        elif type(other) == AbelianSurfaceHessianFormCompositeHom:
-            assert other._maps[-1].codomain() == self._maps[0].domain()
-            return AbelianSurfaceHessianFormCompositeHom(other._maps + self._maps)
-        else:
-            raise NotImplementedError("Unclear composition")
-                    
+
+    def _morphism_list(self):
+        return self._maps
 
     def domain(self):
         """
@@ -484,7 +531,7 @@ class AbelianSurfaceHessianFormCompositeHom(Morphism):
         return AbelianSurfaceHessianFormCompositeHom(invS)
 
 
-class AbelianSurfaceHessianTranslation(Morphism):
+class AbelianSurfaceHessianTranslation(AbelianSurfaceHessianMorphism):
     """
     Translation P ↦ P + Q by a two-torsion point Q of an abelian surface in Hessian form.
     This is the change of model from the surface with neutral element O to the
@@ -595,4 +642,4 @@ class AbelianSurfaceHessianTranslation(Morphism):
             assert other.codomain() == self.domain()
             return AbelianSurfaceHessianTranslation(other.domain(), self._translation_point)
         else:
-            raise NotImplementedError("Unclear composition")
+            return super().__mul__(other)

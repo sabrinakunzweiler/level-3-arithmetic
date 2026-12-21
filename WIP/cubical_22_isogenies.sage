@@ -646,9 +646,55 @@ def classify_kernels(S, verbose=True):
 # ------------------------------------------------------------ YOUR FORMULA
 
 
+def relative_kernel(ker, P):
+    """
+    The SQUARES of P~ and of the relative lifts of P+K for K in ker (four lists of 9 coordinates),
+    root-free: a relative lift needs a square root of lam (relative_lift), its square is lam * (P+K)^2.
+    for now for (2,2)-isogenies
+
+    Compatibility of the three lifts, also without roots.  With r_i = mu_i * PK_i (mu_i^2 = lam_i)
+    and cADD of degree 2 in the first argument and -1 in the difference,
+        defect(r) = r3 / cADD(r1, K2, r3) = (lam3 / lam1) * defect(PK).
+    Relative lifts are only pinned up to sign, which the defect does not see, so unlike in
+    `excellent_kernel` we cannot rescale K3~ by i: instead (K3~ -> i K3~ sends lam3 -> -lam3)
+    the third square gets a minus sign.
+    """
+    K1, K2 = ker
+    K3 = K1 + K2
+    K1, K2, K3 = [ K.excellent_lift() for K in [K1, K2, K3] ]
+    sq1, lam1, PK1 = K1.relative_lift_squared(P)
+    sq2, lam2, PK2 = K2.relative_lift_squared(P)
+    sq3, lam3, PK3 = K3.relative_lift_squared(P)
+
+    defect = lam3 / lam1 * PK3.get_ratio(PK1.cubical_add(K2, PK3))
+    assert defect in (1, -1), f"unexpected cubical-addition defect {defect}"
+    if defect == -1:
+        sq3 = [-c for c in sq3]
+
+    return [[c**2 for c in P._coords], sq1, sq2, sq3]
 
 
-def cubical_22(X, ker):
+def excellent_kernel(ker):
+    """
+    takes an excellent lift, e.g. relative kernel with P = ~0
+    for now only for (2,2)-isogenies
+    """
+    Zero = ker[0]._parent.zero()
+    K1, K2 = ker
+    K3 = K1 + K2
+    K1, K2, K3 = [ K.excellent_lift() for K in [K1, K2, K3] ]
+
+    # make sure all kernel points compatible
+    defect = K3.get_ratio(K1.cubical_add(K2, K3))
+    assert defect in (1, -1), f"unexpected cubical-addition defect {defect}"
+    if defect == -1:
+        K3 = K3.scale(Fp(-1).sqrt())
+        assert K3.get_ratio(K1.cubical_add(K2, K3)) == 1
+
+    return [Zero, K1, K2, K3]
+
+
+def cubical_22(ker, P=None):
     """
     The cubical (2,2)-isogeny formula under test.
 
@@ -671,40 +717,14 @@ def cubical_22(X, ker):
 
     # for now just for evaluation of zero, but relative_lift is implemented
     # for later, when X != 0
-    if not X.is_zero():
-        raise NotImplementedError("still need to do point eval")
+    if P is None:
+        # assume just codomain computation
+        squares = [[c**2 for c in K._coords] for K in excellent_kernel(ker)]
+    else:
+        # assume evaluation of P under isogeny A --> A/ker
+        squares = relative_kernel(ker, P)
 
-    # take excellent lifts w.r.t. ~0 for our ker points
-    K1 = ker[0].excellent_lift()
-    K2 = ker[1].excellent_lift()
-    K3 = (K1 + K2).excellent_lift()
-
-    # The three lifts must form a COMPATIBLE system, not merely be excellent.
-    # For n = 2, excellent_lift takes a 4th root, so each Ki~ is pinned only up
-    # to mu_4; the trace sums squares, so that is a free SIGN per kernel element,
-    # and the output is a theta null point exactly when
-    #     eps1 * eps2 * eps3 == cADD(K1~, K2~, K3~) / K3~        (verified: the
-    # 4 patterns with the right product work for all 6 graph kernels, the other
-    # 4 give no theta null).  Requiring the defect to be +1 lets us then take all
-    # signs +1 below.  Rescaling K3~ by nu in mu_4 scales the defect by nu^-2 =
-    # -1, so one multiplication by i fixes it, and K3~ stays excellent because
-    # [2](nu*K3~) = nu^4 * [2]K3~ = [2]K3~.
-    defect = K3.get_ratio(K1.cubical_add(K2, K3))
-    assert defect in (1, -1), f"unexpected cubical-addition defect {defect}"
-    if defect == -1:
-        K3 = K3.scale(Fp(-1).sqrt())
-        assert K3.get_ratio(K1.cubical_add(K2, K3)) == 1
-
-    assert K1.cubical_dbl()._coords == X._coords
-    assert K2.cubical_dbl()._coords == X._coords
-    assert K3.cubical_dbl()._coords == X._coords
-
-    ker = [X, K1, K2, K3]
-
-    # following info from the slides?
-    res = [sum([K[i]**2 for K in ker]) for i in range(9)]
-
-    return res
+    return [sum(sq[i] for sq in squares) for i in range(9)]
 
 
 # ------------------------------------------------------------------- the test
@@ -735,7 +755,8 @@ def test_formula(num_samples=5, S=None, verbose=True):
 # Sage's load() execs this file with __name__ == "__main__", so a script that
 # does load("cubical_22_isogenies.sage") to reuse the setup would run the demo
 # below too.  Such a script can set SKIP_MAIN = True before loading.
-if __name__ == "__main__" and not globals().get("SKIP_MAIN", False):
+def demo_all_kernels():
+    """ the codomains of all 6 even kernels of one chain, against Richelot (the old demo) """
     # random E1 x E2 --> H, one (3^k,3^k)-chain, no second chain
     S = setup_richelot()
     H = S.J
@@ -751,7 +772,7 @@ if __name__ == "__main__" and not globals().get("SKIP_MAIN", False):
     # the codomain H_i of each, read off the formula's theta null point at P = 0
     codomains = []
     for label, ker in even:
-        B = surface_from_zero(cubical_22(H.zero(), ker))
+        B = surface_from_zero(cubical_22(ker))
         assert B is not None, "{}: formula gave no theta null point".format(label)
         codomains.append((label, B.absolute_invariants()))
 
@@ -775,3 +796,117 @@ if __name__ == "__main__" and not globals().get("SKIP_MAIN", False):
     # Comparing against Psi with test_formula needs setup_graph()'s square, plus
     # the one-time change of basis between the two theta structures (see above).
     # test_formula(5, S=S)
+
+
+if __name__ == "__main__" and not globals().get("SKIP_MAIN", False):
+    """
+    One kernel, one chain, step by step:
+
+        E1 x E2 --Phi--> H                    Phi, Psi: (3^k,3^k)-chains
+           | phi1 x phi2 (diagonal)  | ?
+        E3 x E4 --Psi--> H'
+
+    K = ker(phi1 x phi2) = <(T1,0),(0,T2)> goes to H as Phi(K), two odd points and one even one, so the
+    (2,2)-formula cannot be applied on H.  Instead:
+      1. choose an even two-torsion point S of H such that Phi(K) is all even in the model H_S
+      2. H_S = H.to_even(S); the group element K is the embedded point K + S
+      3. the (2,2)-formula gives B = H_S / K, and evaluates the embedded point nz = (coordinates of
+         H's natural zero), which is two-torsion in H_S, to f(nz) on B
+      4. untranslate: B.to_even(f(nz)); we hope for H' with its natural zero
+    """
+    S_ = setup()
+    H, Hp = S_.J, S_.JJ
+    K1, K2 = S_.kernel
+    K3 = K1 + K2
+    nz = H.natural_zero()
+
+    print("\n1. an even S with Phi(K) all even in H_S")
+    for T in H.even_two_torsion_points():
+        T = H(T._coords)
+        if T.same_point(K3):
+            continue                                  # then K3 + T = 0: nz lies in the kernel
+        HT = H.to_even(T)
+        ker = [HT((K + T)._coords) for K in (K1, K2)]
+        if all(Q[0] != 0 for Q in ker + [ker[0] + ker[1]]):
+            break
+    else:
+        raise ValueError("no admissible S, try again")
+    print("   S =", T)
+
+    print("\n2. the kernel in H_S is the embedded points K + S")
+    print("   ", [(Q[0] != 0) for Q in ker], " (x0 != 0, so even)")
+
+    print("\n3. (2,2)-formula H_S -> B")
+    B = surface_from_zero(cubical_22(ker))
+    assert B is not None, "no theta null point"
+    print("   B has the invariants of H':", B.absolute_invariants() == Hp.absolute_invariants())
+    P = HT(nz._coords)
+    assert P + P == HT.zero()
+    out = cubical_22(ker, P)
+    fnz = B(out)
+    print("   f(nz) is on B, two-torsion in B:", fnz + fnz == B.zero())
+    print("   f(nz) is the natural zero of H':", projectively_equal(out, Hp.natural_zero()._coords))
+
+    print("\n4. untranslate by f(nz)")
+    Bback = B.to_even(fnz)
+    print("   B.to_even(f(nz)) == H':", Bback == Hp)
+
+    print("\n5. ground truth from the second chain: T' = Psi(S) for S = Phi(t), t in (E1 x E2)[2]")
+    b1, b2 = S_.E1.torsion_basis(2), S_.E2.torsion_basis(2)
+    E1_2 = [i*b1[0] + j*b1[1] for i in range(2) for j in range(2)]
+    E2_2 = [i*b2[0] + j*b2[1] for i in range(2) for j in range(2)]
+    for t1 in E1_2:
+        for t2 in E2_2:
+            X, fX = S_.push(t1, t2)
+            if X.same_point(T):
+                Tp = fX
+    n_B = B.zero()                                    # f(S) on B, the neutral element of B
+    print("   B.zero() is nz' (the neutral element of H'):", projectively_equal(n_B._coords, Hp.natural_zero()._coords))
+    print("   B.zero() + T' is f(nz) (H' law):", projectively_equal((Hp(n_B._coords) + Hp(Tp._coords))._coords, fnz._coords))
+    print("   nz' = f(nz) + T' (B law):       ", projectively_equal((fnz + B(Tp._coords))._coords, Hp.natural_zero()._coords))
+
+    print("\n6. generic points: a point X of odd order, pushed through the formula and through the second chain")
+    print("   expected: f(X) = Psi(X) + f(nz) in the group law of H'")
+    check6 = []
+    for _ in range(5):
+        X, fX = S_.sample()
+        fX_formula = B(cubical_22(ker, HT(X._coords)))
+        check6.append(projectively_equal((Hp(fX_formula._coords) + Hp(fnz._coords))._coords, Hp(fX._coords)))
+    print("  ", check6)
+
+    print("\n7. B_c = B.to_even(f(nz)): f is a homomorphism (H, nz) -> (B_c, c), torsion and pairings")
+    Bc = Bback
+    F = lambda X: Bc(cubical_22(ker, HT(X._coords)))
+
+    # (a) homomorphism: f(x + y) = f(x) + f(y), the sum on the left in H, on the right in B_c
+    hom = []
+    for _ in range(5):
+        x, y = H.random_point(), H.random_point()
+        hom.append(F(x + y) == F(x) + F(y))
+    print("   f(x+y) = f(x) + f(y) in B_c:", hom)
+    print("   f(nz) is the neutral element of B_c:", F(nz) == Bc.zero())
+
+    # (b) torsion: a point of order dividing 3^k goes to a point of order dividing 3^k
+    cof = 8 * 5**l                           # kills the 8 * 5^l part of p + 1, leaves the 3^k-torsion
+    tors = []
+    for _ in range(3):
+        X1, _ = S_.push(cof * S_.E1.random_element(), cof * S_.E2.random_element())
+        tors.append((3**k * X1 == H.zero(), 3**k * F(X1) == Bc.zero()))
+    print("   (3^k X = 0, 3^k f(X) = 0) for three points X:", tors)
+    print("   2-torsion goes to 2-torsion:", all(2 * F(H(T._coords)) == Bc.zero() for T in H.even_two_torsion_points()))
+
+    # (c) Weil pairing: for f with dual f^ f = [2] we expect e_n(f(x), f(y)) = e_n(x, y)^2 (n odd)
+    # Points of E1 x E2 of order n coprime to 3 pair nontrivially after Phi: e_n(Phi x, Phi y) = e_n(x, y)^(3^k).
+    # (For n = 3^k the images of the 3^k-torsion pair trivially, so we use n = 5.)
+    n = 5
+    U1, U2 = S_.E1.torsion_basis(n)
+    V1, V2 = S_.E2.torsion_basis(n)
+    O1, O2 = S_.E1(0), S_.E2(0)
+    pair = []
+    for (x1, x2), (y1, y2) in [((U1, O2), (U2, O2)), ((O1, V1), (O2, V2)), ((U1, V1), (U2, V2)), ((U1, V2), (U2, V1))]:
+        X, fX = S_.push(x1, x2)
+        Y, fY = S_.push(y1, y2)
+        e, ef, ep = X.weil_pairing(Y, n), F(X).weil_pairing(F(Y), n), fX.weil_pairing(fY, n)
+        pair.append((e.multiplicative_order(), [m for m in (1, 2, -1, -2, 4) if ef == e**m], ep == ef))
+    print("   (order of e_n(x,y), exponents m with e_n(fx,fy) = e_n(x,y)^m, equal to the pairing of Psi(x), Psi(y) on H'):")
+    print("  ", pair)

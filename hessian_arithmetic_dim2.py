@@ -340,7 +340,18 @@ class HessianCore(AlgebraicScheme_subscheme_projective):
         from hessian_morphisms_dim2 import AbelianSurfaceHessianFormHom
 
         return AbelianSurfaceHessianFormHom(self, [], "negation")
-    
+
+    def isogeny(self, kernel):
+        """
+        Return the isogeny with the given kernel, as generators of a subgroup of self.
+
+        Currently only (2,2)-isogenies are implemented: kernel = [K1, K2] with K1, K2 generating
+        a maximal isotropic subgroup of self[2]. For the (3,3)-isogeny see `canonical_isogeny`.
+        """
+        from hessian_isogenies_dim2 import AbelianSurfaceHessianIsogeny
+
+        return AbelianSurfaceHessianIsogeny(self, kernel)
+
     def is_product(self):
         if self.is_irreducible():
             return False
@@ -2002,6 +2013,31 @@ class AbelianSurfaceHessianPoint(SageObject):
         # verify: P~ + ell*T~ = P~
         assert self.cubical_three_point_ladder(P, res, ell)[1]._coords == P._coords
         return res
+
+    def relative_lift_squared(self, P, PT=None):
+        """
+        Root-free version of `relative_lift` for ell = 2, for formulas that only use
+        the SQUARES of the lift (the (2,2) trace formula).
+
+        `relative_lift` rescales P+T by mu with mu**2 = lam, which needs a square root
+        of lam in the base field and fails about half of the time.  The square of
+        the lift is (mu*PT)**2 = lam * PT**2, which only needs lam.
+
+        OUTPUT: (squares, lam, PT) with PT = P + T (any lift), lam as in relative_lift,
+        and squares = [lam * PT_i**2], the coordinates of (mu*PT)**2.  The sign of mu
+        does not matter, but `self~` is pinned only up to mu_4 by `excellent_lift`,
+        and changing it by nu scales lam by nu**2 = -1.
+        """
+        ell = self.order()
+        assert ell == 2, "only implemented for ell = 2"
+        OO = self._parent.zero()
+        assert self.cLADDER(ell)._coords == OO._coords, "self~ is not an excellent lift"
+
+        if PT is None:
+            PT = self + P
+
+        lam = P.get_ratio(self.cubical_three_point_ladder(P, PT, ell)[1])
+        return [lam * c**2 for c in PT._coords], lam, PT
 
 
     ### PAIRINGS
