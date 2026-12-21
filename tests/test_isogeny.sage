@@ -93,8 +93,26 @@ assert raises(NotImplementedError, [A, A])
 assert raises(NotImplementedError, [A, Z])
 assert raises(NotImplementedError, [A, B, A + B])
 assert raises(NotImplementedError, [A, 3 * H.random_point()])   # not two-torsion
-T = odds[0]
-HT = H.to_odd(T)
-assert raises(NotImplementedError, [HT(A._coords), HT(B._coords)], HT)   # odd model
 print("  bad kernels are refused")
+
+# --- the odd model D of the same surface (neutral element the odd point T).
+# tau : (H, 0) -> (D, T), g -> g + T is an isomorphism of groups, so the isogeny
+# on D with kernel tau(ker) is the same isogeny, in another model.
+T = odds[0]
+D = H.to_odd(T)
+tau = lambda g: D((g + T)._coords)
+for phi in isogenies[:3]:
+    A, B = phi.kernel()[:2]
+    psi = D.isogeny([tau(A), tau(B)])
+    assert psi.codomain().absolute_invariants() == phi.codomain().absolute_invariants()
+    assert psi(D.zero()) == psi.codomain().zero()
+    X, Y = D.random_point(), D.random_point()
+    assert psi(X + Y) == psi(X) + psi(Y)
+    # the same pairings on the same (group elements of) 3-torsion points
+    e = 1
+    while e == 1:
+        X, Y = cof * H.random_point(), cof * H.random_point()
+        e = X.weil_pairing(Y, n)
+    assert psi(tau(X)).weil_pairing(psi(tau(Y)), n) == phi(X).weil_pairing(phi(Y), n)
+print("  odd model: same codomain and pairings as the even model")
 print("test_isogeny passed")

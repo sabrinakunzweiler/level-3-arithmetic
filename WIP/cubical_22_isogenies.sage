@@ -910,3 +910,17 @@ if __name__ == "__main__" and not globals().get("SKIP_MAIN", False):
         pair.append((e.multiplicative_order(), [m for m in (1, 2, -1, -2, 4) if ef == e**m], ep == ef))
     print("   (order of e_n(x,y), exponents m with e_n(fx,fy) = e_n(x,y)^m, equal to the pairing of Psi(x), Psi(y) on H'):")
     print("  ", pair)
+
+    print("\n8. the class: H.isogeny([K1, K2]) does steps 1-4 by itself, the translation is hidden")
+    phi = H.isogeny([K1, K2])
+    print("   same S as in step 1:", phi._translation_point.same_point(T), "(another S gives another model of the same codomain)")
+    print("   codomain has the invariants of H':", phi.codomain().absolute_invariants() == Hp.absolute_invariants())
+    print("   f(nz) is the neutral element of the codomain:", phi(nz) == phi.codomain().zero())
+    # the pairings do not depend on the model: e_5(f x, f y) = e_5(Psi x, Psi y) = e_5(x, y)^2
+    pair_phi = []
+    for (x1, x2), (y1, y2) in [((U1, O2), (U2, O2)), ((O1, V1), (O2, V2)), ((U1, V1), (U2, V2)), ((U1, V2), (U2, V1))]:
+        X, fX = S_.push(x1, x2)
+        Y, fY = S_.push(y1, y2)
+        pair_phi.append((phi(X).weil_pairing(phi(Y), n) == fX.weil_pairing(fY, n), phi(X).weil_pairing(phi(Y), n) == X.weil_pairing(Y, n)**2))
+    print("   (equal to the pairing of Psi(x), Psi(y) on H', equal to e_5(x,y)^2):")
+    print("  ", pair_phi)

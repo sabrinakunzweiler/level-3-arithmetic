@@ -24,7 +24,7 @@ sys.path.append(".")
 
 from sage.all import sqrt
 
-from hessian_arithmetic_dim2 import AbelianSurfaceHessianForm, EvenHessianSurface
+from hessian_arithmetic_dim2 import AbelianSurfaceHessianForm
 from hessian_morphisms_dim2 import AbelianSurfaceHessianMorphism
 
 
@@ -141,13 +141,11 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
     def __init__(self, domain, kernel):
         """
         INPUT:
-        - domain: an irreducible abelian surface in even Hessian form
+        - domain: an irreducible abelian surface in Hessian form, in the even or the odd model
         - kernel: generators (K1, K2) of a maximal isotropic subgroup of domain
 
         Currently only (2,2)-isogenies, other kernels raise a NotImplementedError.
         """
-        if not isinstance(domain, EvenHessianSurface):
-            raise NotImplementedError("only implemented for the even model")
         if not domain.is_irreducible():
             raise NotImplementedError("only implemented for irreducible surfaces")
         kernel = [domain(K._coords) for K in kernel]
@@ -183,7 +181,7 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         # the natural zero of the domain is mapped to that of the codomain; without one,
         # it is the neutral element c (translate_by would have kept the natural zero of B)
         nz = domain._natural_zero
-        self._codomain._natural_zero = None if nz is None else self(nz)
+        self._codomain._natural_zero = None if nz is None else self(domain(nz._coords))
 
     def _find_translation(self):
         """
@@ -197,7 +195,8 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         K1, K2, K3 = self._kernel
 
         def candidates():
-            yield domain.zero()
+            if domain.parity() == "even":
+                yield domain.zero()
             for S in domain.even_two_torsion_points():
                 S = domain(S._coords)
                 if not S.same_point(domain.zero()):
