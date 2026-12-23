@@ -22,7 +22,7 @@ to the user.
 import sys
 sys.path.append(".")
 
-from sage.all import sqrt
+from sage.all import sqrt, is_prime
 
 from hessian_arithmetic_dim2 import AbelianSurfaceHessianForm
 from hessian_morphisms_dim2 import AbelianSurfaceHessianMorphism
@@ -53,81 +53,88 @@ def surface_from_zero(coords, omega):
         return None
 
 
-def relative_kernel_squares(ker, P):
+def excellent_kernel_lifts(ker):
     """
-    The SQUARES of P~ and of the relative lifts of P+K for K in ker (four lists of 9 coordinates),
-    root-free: a relative lift needs a square root of lam (relative_lift), its square is lam * (P+K)^2.
-    For (2,2)-isogenies.
+    The excellent lifts (A1, A2, D) of K1, K2 and D = K1 - K2, for ker = (K1, K2).
 
-    Compatibility of the three lifts, also without roots.  With r_i = mu_i * PK_i (mu_i^2 = lam_i)
-    and cADD of degree 2 in the first argument and -1 in the difference,
-        defect(r) = r3 / cADD(r1, K2, r3) = (lam3 / lam1) * defect(PK).
-    Relative lifts are only pinned up to sign, which the defect does not see, so unlike in
-    `excellent_kernel_squares` we cannot rescale K3~ by i: instead (K3~ -> i K3~ sends lam3 -> -lam3)
-    the third square gets a minus sign.
+    They are pinned up to ell-th roots of unity for ell > 3 (ell*P~ = 0~ and (ell+1)*P~ = P~), which no
+    ell-th power sees. For ell = 2 only up to fourth roots of unity, see `relative_lifts`.
     """
     K1, K2 = ker
-    K3 = K1 + K2
-    K1, K2, K3 = [K.excellent_lift() for K in [K1, K2, K3]]
-    sq1, lam1, PK1 = K1.relative_lift_squared(P)
-    sq2, lam2, PK2 = K2.relative_lift_squared(P)
-    sq3, lam3, PK3 = K3.relative_lift_squared(P)
-
-    defect = lam3 / lam1 * PK3.get_ratio(PK1.cubical_add(K2, PK3))
-    assert defect in (1, -1), f"unexpected cubical-addition defect {defect}"
-    if defect == -1:
-        sq3 = [-c for c in sq3]
-
-    return [[c**2 for c in P._coords], sq1, sq2, sq3]
+    return [K.excellent_lift() for K in (K1, K2, K1 - K2)]
 
 
-def excellent_kernel_squares(ker):
+def relative_lifts(ell, lifts, P=None):
     """
-    The squares of the excellent lifts of 0, K1, K2, K3 = K1 + K2 (four lists of 9 coordinates).
-    For (2,2)-isogenies.
-
-    The lifts of K1, K2, K3 are only pinned up to a fourth root of unity, so they have to be made
-    compatible: if cADD(K1, K2, K3) differs from K3 by -1, we scale K3 by i, which sends the
-    squares of K3 to their negative.
-    """
-    Zero = ker[0]._parent.zero()
-    K1, K2 = ker
-    K3 = K1 + K2
-    K1, K2, K3 = [K.excellent_lift() for K in [K1, K2, K3]]
-
-    defect = K3.get_ratio(K1.cubical_add(K2, K3))
-    assert defect in (1, -1), f"unexpected cubical-addition defect {defect}"
-    squares = [[c**2 for c in K._coords] for K in [Zero, K1, K2, K3]]
-    if defect == -1:
-        squares[3] = [-c for c in squares[3]]
-    return squares
-
-
-def cubical_22(ker, P=None):
-    """
-    The cubical (2,2)-formula, evaluated on the model of the domain in which `ker` is even.
+    The lifts of all P + i*K1 + j*K2, 0 <= i, j < ell, relative to P~, by cubical arithmetic.
 
     INPUT:
-    - ker : (K1, K2), generators of the kernel, as points of the domain
-    - P   : a point of the domain, or None
+    - ell   : the order of K1 and K2 (a prime)
+    - lifts : (A1, A2, D) as returned by `excellent_kernel_lifts`
+    - P     : a point of the domain, or None for P = 0~; then these are the excellent lifts of the kernel
 
-    OUTPUT:
-    the nine coordinates (a list) of f(P), or of the theta null point of the codomain when P is None.
+    OUTPUT: dictionaries (points, sigma) with keys (i,j): the lift of P + i*K1 + j*K2 is s*point with s^ell = sigma.
+
+    The lifts of P+K1, P+K2, P+D are mu*(P+g) with mu^ell = lam (relative_lift), a root we often can't take.
+    We only need ell-th powers, so we keep the pair (point, sigma): by homogeneity of cADD (degree 2 in the
+    first argument, -1 in the difference), adding the excellent lift of g to (s_a*a, s_c*c) gives
+    s_a^2/s_c * cADD(a, g, c), so sigma_new = sigma_a^2 / sigma_c, again without roots.
+
+    For ell = 2 we have K1 + K2 = K1 - K2, so (1,1) is also the starting point D, and the lift of it has to be a
+    fixed point: t*PD = cADD(s*PK1, K2, t*PD) = s^2/t * rho * PD, with rho = cADD(PK1, K2, PD) / PD = +-1,
+    so t^2 = lam1 * rho. This replaces the sign correction on the third square.
+    """
+    A1, A2, D = lifts
+    if P is None:
+        P = A1._parent.zero()
+
+    rel = {(0, 0): P, (1, 0): P + A1, (0, 1): P + A2, (1, ell-1): P + D}
+    sigma = {(0, 0): P._parent._base_ring(1)}
+    for g, Kg in [((1, 0), A1), ((0, 1), A2), ((1, ell-1), D)]:
+        sigma[g] = P.get_ratio(Kg.cubical_three_point_ladder(P, rel[g], ell)[1])     # lam
+
+    def add(new, x, Kg, d):
+        # P+new = cADD(P+x, g, P+d), with the excellent lift Kg of g
+        rel[new] = rel[x].cADD(Kg, rel[d])
+        sigma[new] = sigma[x]**2 / sigma[d]
+
+    for i in range(1, ell - 1):                                      # axes
+        add((i+1, 0), (i, 0), A1, (i-1, 0))
+    for j in range(1, ell - 1):
+        add((0, j+1), (0, j), A2, (0, j-1))
+    if ell == 2:
+        sigma[(1, 1)] = sigma[(1, 0)] * rel[(1, 0)].cADD(A2, rel[(1, 1)]).get_ratio(rel[(1, 1)])
+    else:
+        add((1, 1), (1, 0), A2, (1, ell-1))                          # the column i = 1, from (1,0), (1,1) and (1,-1)
+        for j in range(1, ell - 2):
+            add((1, j+1), (1, j), A2, (1, j-1))
+        for i in range(1, ell - 1):                                  # the rows
+            for j in range(1, ell):
+                add((i+1, j), (i, j), A1, (i-1, j))
+    return rel, sigma
+
+
+def cubical_trace(ell, lifts, P=None):
+    """
+    The cubical (ell,ell)-formula: the sum of the ell-th powers of the lifts of P + g, g in the kernel.
+    For ell = 2 it has to be evaluated on the model of the domain in which the kernel is even.
+
+    INPUT: ell and lifts as in `relative_lifts`, and a point P of the domain or None
+
+    OUTPUT: the nine coordinates (a list) of f(P), or of the theta null point of the codomain when P is None.
     The scaling is meaningful only up to a global scalar.
     """
-    if P is None:
-        squares = excellent_kernel_squares(ker)
-    else:
-        squares = relative_kernel_squares(ker, P)
-    return [sum(sq[i] for sq in squares) for i in range(9)]
+    rel, sigma = relative_lifts(ell, lifts, P)
+    return [sum(sigma[g] * L._coords[m]**ell for g, L in rel.items()) for m in range(9)]
 
 
 class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
     """
-    A (2,2)-isogeny of abelian surfaces in Hessian form, from the cubical (2,2)-formula.
+    An (ell,ell)-isogeny of abelian surfaces in Hessian form, from the cubical (ell,ell)-formula,
+    for ell = 2 and primes ell > 3.
 
     The codomain is the model with neutral element f(0) (see the module docstring), so f is a
-    homomorphism (domain, 0) -> (codomain, f(0)). It is not necessarily the neutral element
+    homomorphism (domain, 0) -> (codomain, f(0)). For ell = 2 it is not necessarily the neutral element
     of the canonical codomain of a chain: that differs from f(0) by a two-torsion point.
 
     EXAMPLES::
@@ -142,40 +149,48 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         """
         INPUT:
         - domain: an irreducible abelian surface in Hessian form, in the even or the odd model
-        - kernel: generators (K1, K2) of a maximal isotropic subgroup of domain
+        - kernel: generators (K1, K2) of a maximal isotropic subgroup of domain[ell], ell = 2 or ell > 3 prime
 
-        Currently only (2,2)-isogenies, other kernels raise a NotImplementedError.
+        Other kernels raise a NotImplementedError. For ell = 2 we first translate to a model in which the
+        kernel is even (see the module docstring), for ell > 3 the formula applies to the domain itself.
         """
         if not domain.is_irreducible():
             raise NotImplementedError("only implemented for irreducible surfaces")
         kernel = [domain(K._coords) for K in kernel]
         if len(kernel) != 2:
-            raise NotImplementedError("only (2,2)-kernels with two generators are implemented")
+            raise NotImplementedError("only kernels with two generators are implemented")
         K1, K2 = kernel
-        for K in kernel:
-            if K.is_zero() or not (K + K).is_zero():
-                raise NotImplementedError("the generators have to be non-zero two-torsion points")
-        if K1.same_point(K2):
-            raise NotImplementedError("the generators generate a group of order 2")
-        if K1.weil_pairing(K2, 2) != 1:
+        ell = K1.order()
+        if ell == 1 or ell == 3 or not is_prime(ell) or K2.order() != ell:
+            raise NotImplementedError("the generators have to be non-zero points of the same prime order 2 or > 3")
+        if any(K2.same_point(i*K1) for i in range(ell)):
+            raise NotImplementedError("the generators generate a group of order ell")
+        if K1.weil_pairing(K2, ell) != 1:
             raise ValueError("the kernel is not isotropic")
 
         self._domain = domain
         self._base_ring = domain._base_ring
-        self._kernel = [K1, K2, K1 + K2]
+        self._ell = ell
+        # the generators first, then the other non-zero points of the kernel
+        self._kernel = [K1, K2] + [i*K1 + j*K2 for i in range(ell) for j in range(ell)
+                                   if (i, j) not in [(0, 0), (1, 0), (0, 1)]]
 
-        # the model H_S of the domain in which the kernel is even
-        self._translation_point, self._domain_S, self._kernel_S = self._find_translation()
+        if ell == 2:
+            # the model H_S of the domain in which the kernel is even
+            self._translation_point, self._domain_S, self._kernel_S = self._find_translation()
+        else:
+            self._translation_point, self._domain_S, self._kernel_S = None, domain, [K1, K2]
+        self._lifts = excellent_kernel_lifts(self._kernel_S)
 
         # the codomain B of H_S, and the image c of 0 on it
-        null_point = cubical_22(self._kernel_S)
+        null_point = cubical_trace(ell, self._lifts)
         if all(c == 0 for c in null_point):
             # seen exactly when Richelot says the codomain is a product of elliptic curves
             raise NotImplementedError("the formula degenerates, the codomain is probably a product of elliptic curves")
         B = surface_from_zero(null_point, domain._omega)
         assert B is not None, "no theta null point"
         P0 = self._domain_S(domain.zero()._coords)
-        c = B(cubical_22(self._kernel_S, P0))
+        c = B(cubical_trace(ell, self._lifts, P0))
         self._codomain = B.translate_by(c).codomain()
 
         # the natural zero of the domain is mapped to that of the codomain; without one,
@@ -214,7 +229,8 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
 
     def kernel(self):
         """
-        Return the three non-zero points of the kernel, as points of the domain.
+        Return the ell^2 - 1 non-zero points of the kernel, as points of the domain,
+        the generators K1, K2 first.
         """
         return list(self._kernel)
 
@@ -228,7 +244,7 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         """
         Return the image of the point P of the domain: the formula on the same coordinates, in H_S.
         """
-        return self._codomain(cubical_22(self._kernel_S, self._domain_S(P._coords)))
+        return self._codomain(cubical_trace(self._ell, self._lifts, self._domain_S(P._coords)))
 
     def _repr_(self):
         """
