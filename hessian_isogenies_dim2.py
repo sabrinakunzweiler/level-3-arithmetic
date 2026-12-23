@@ -1,11 +1,15 @@
 """
-Cubical (2,2)-isogenies of abelian surfaces in Hessian form.
+Isogenies of abelian surfaces in Hessian form: (ell,ell)-isogenies for a prime ell (H.prime_isogeny) and
+(N,N)-isogenies for any N, as compositions of those (H.isogeny).
 
-    sage: phi = H.isogeny([K1, K2])     # K1, K2 generate a maximal isotropic subgroup of H[2]
+    sage: phi = H.isogeny([K1, K2])     # K1, K2 of order N generate a maximal isotropic subgroup of H[N]
     sage: phi.codomain()
     sage: phi(P)
 
-How it works. The cubical (2,2)-formula (a trace over the four kernel points, see `cubical_22`)
+For ell = 2 and primes ell > 3 the isogeny is the cubical trace formula (see `cubical_trace`), for ell = 3 the
+(3,3)-chain code (see `_init_33`).
+
+How it works for ell = 2. The cubical (2,2)-formula (a trace over the four kernel points)
 needs a model of the domain in which the kernel is even: no point of the kernel has x00 = 0.
 Such a model is a translation of H by an even two-torsion point S: the surface H_S is the same
 embedded surface, with S as neutral element, and the group element g of H is the embedded point
@@ -22,7 +26,9 @@ to the user.
 import sys
 sys.path.append(".")
 
-from sage.all import sqrt, is_prime
+from itertools import product
+
+from sage.all import sqrt, is_prime, matrix, GF, ZZ, factor
 
 from hessian_arithmetic_dim2 import AbelianSurfaceHessianForm
 from hessian_morphisms_dim2 import AbelianSurfaceHessianMorphism
@@ -130,8 +136,8 @@ def cubical_trace(ell, lifts, P=None):
 
 class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
     """
-    An (ell,ell)-isogeny of abelian surfaces in Hessian form, from the cubical (ell,ell)-formula,
-    for ell = 2 and primes ell > 3.
+    An (ell,ell)-isogeny of abelian surfaces in Hessian form, from the cubical (ell,ell)-formula
+    for ell = 2 and primes ell > 3, and from the (3,3)-chain code for ell = 3.
 
     The codomain is the model with neutral element f(0) (see the module docstring), so f is a
     homomorphism (domain, 0) -> (codomain, f(0)). For ell = 2 it is not necessarily the neutral element
@@ -149,10 +155,11 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         """
         INPUT:
         - domain: an irreducible abelian surface in Hessian form, in the even or the odd model
-        - kernel: generators (K1, K2) of a maximal isotropic subgroup of domain[ell], ell = 2 or ell > 3 prime
+        - kernel: generators (K1, K2) of a maximal isotropic subgroup of domain[ell], ell prime
 
         Other kernels raise a NotImplementedError. For ell = 2 we first translate to a model in which the
         kernel is even (see the module docstring), for ell > 3 the formula applies to the domain itself.
+        For ell = 3 see `_init_33`.
         """
         if not domain.is_irreducible():
             raise NotImplementedError("only implemented for irreducible surfaces")
@@ -161,8 +168,8 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
             raise NotImplementedError("only kernels with two generators are implemented")
         K1, K2 = kernel
         ell = K1.order()
-        if ell == 1 or ell == 3 or not is_prime(ell) or K2.order() != ell:
-            raise NotImplementedError("the generators have to be non-zero points of the same prime order 2 or > 3")
+        if ell == 1 or not is_prime(ell) or K2.order() != ell:
+            raise NotImplementedError("the generators have to be non-zero points of the same prime order")
         if any(K2.same_point(i*K1) for i in range(ell)):
             raise NotImplementedError("the generators generate a group of order ell")
         if K1.weil_pairing(K2, ell) != 1:
@@ -174,6 +181,11 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         # the generators first, then the other non-zero points of the kernel
         self._kernel = [K1, K2] + [i*K1 + j*K2 for i in range(ell) for j in range(ell)
                                    if (i, j) not in [(0, 0), (1, 0), (0, 1)]]
+
+        if ell == 3:
+            # no cubical trace (there is no excellent lift of a 3-torsion point): the (3,3)-chain code
+            self._init_33()
+            return
 
         if ell == 2:
             # the model H_S of the domain in which the kernel is even
@@ -227,6 +239,43 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
 
         raise NotImplementedError("no even two-torsion point over the base field makes the kernel even")
 
+    def _init_33(self):
+        """
+        The (3,3)-isogeny, with the (3,3)-chain code of `compute_isogeny_chain` for one step (n = 1).
+
+        That code works for the kernels <P1 + a Q1 + b Q2, P2 + b Q1 + c Q2> in the canonical basis P1, P2, Q1, Q2
+        of the 3-torsion (27 of the 40 maximal isotropic subgroups): we decompose the generators in this basis to
+        find (a, b, c), and take 9-torsion points above them from the covering basis, which fixes the level
+        structure of the codomain. Another choice of the 9-torsion points gives another model of the same codomain.
+        """
+        from isogeny_chain_dim2 import compute_isogeny_chain
+
+        domain = self._domain
+        if domain.parity() != "even":
+            raise NotImplementedError("(3,3)-isogenies are only implemented for the even model")
+        P1, P2, Q1, Q2 = domain.canonical_basis()
+
+        # the coordinates of the generators in the canonical basis, as a 2 x 4 matrix over F_3 = [A | B]
+        coordinates = {}
+        for i, j, k, l in product(range(3), repeat=4):
+            coordinates[tuple((i*P1 + j*P2 + k*Q1 + l*Q2).normalize()._coords)] = (i, j, k, l)
+        M = matrix(GF(3), [coordinates[tuple(K.normalize()._coords)] for K in self._kernel[:2]])
+        if M[:, :2].det() == 0:
+            raise NotImplementedError("only the kernels <P1 + a Q1 + b Q2, P2 + b Q1 + c Q2> are implemented, "
+                                      "not those that meet <Q1, Q2>")
+
+        # <P1 + a Q1 + b Q2, P2 + b' Q1 + c Q2>, with b = b' because the kernel is isotropic
+        S = M[:, :2].inverse() * M[:, 2:]
+        assert S[0, 1] == S[1, 0], "the kernel is not isotropic"
+        a, b, c = [ZZ(S[0, 0]), ZZ(S[0, 1]), ZZ(S[1, 1])]
+
+        # 9-torsion points above these
+        R1, R2, S1, S2 = domain.covering_basis()
+        L1 = R1 + a*S1 + b*S2
+        L2 = R2 + b*S1 + c*S2
+        self._chain = compute_isogeny_chain((L1, L2), (L1, L2), 1, (a, b, c))
+        self._codomain = self._chain.codomain()
+
     def kernel(self):
         """
         Return the ell^2 - 1 non-zero points of the kernel, as points of the domain,
@@ -242,8 +291,10 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
 
     def _evaluate(self, P):
         """
-        Return the image of the point P of the domain: the formula on the same coordinates, in H_S.
+        Return the image of the point P of the domain: the (3,3)-chain, or the formula on the same coordinates, in H_S.
         """
+        if self._ell == 3:
+            return self._chain(P)
         return self._codomain(cubical_trace(self._ell, self._lifts, self._domain_S(P._coords)))
 
     def _repr_(self):
@@ -252,3 +303,113 @@ class AbelianSurfaceHessianIsogeny(AbelianSurfaceHessianMorphism):
         """
         n = sqrt(self.degree())
         return f"({n},{n})-isogeny\n domain: " + str(self.domain()) + "\n codomain: " + str(self.codomain())
+
+
+class AbelianSurfaceHessianCompositeIsogeny(AbelianSurfaceHessianMorphism):
+    """
+    An (N,N)-isogeny of abelian surfaces in Hessian form, as the composition of (ell,ell)-isogenies of
+    prime degree, one for every prime factor of N (with multiplicity).
+
+    The order of the steps: first all (3,3)-steps, then the other primes 2, 5, 7, ... in increasing order.
+    Each step is the prime isogeny with kernel (M/ell)*K1, (M/ell)*K2, with M the order of the generators at
+    that point, and the generators are pushed through it.
+
+    EXAMPLES::
+
+        sage: phi = H.isogeny([K1, K2])     # K1, K2 of order 6 generating an isotropic subgroup, say
+        sage: phi.codomain()
+        sage: phi.prime_steps()
+    """
+
+    def __init__(self, domain, kernel):
+        """
+        INPUT:
+        - domain: an irreducible abelian surface in Hessian form
+        - kernel: generators (K1, K2) of a maximal isotropic subgroup of domain[N], both of order N
+        """
+        if not domain.is_irreducible():
+            raise NotImplementedError("only implemented for irreducible surfaces")
+        kernel = [domain(K._coords) for K in kernel]
+        if len(kernel) != 2:
+            raise NotImplementedError("only kernels with two generators are implemented")
+        K1, K2 = kernel
+        N = K1.order()
+        if N == 1 or K2.order() != N:
+            raise NotImplementedError("the generators have to be non-zero points of the same order")
+        if K1.weil_pairing(K2, N) != 1:
+            raise ValueError("the kernel is not isotropic")
+
+        self._domain = domain
+        self._base_ring = domain._base_ring
+        self._N = N
+        self._generators = [K1, K2]
+
+        # TODO: the (3,3)-steps can be optimised with radical chains
+        # TODO: for the other primes we can use an optimal strategy (the order of the multiplications and
+        # evaluations); for now it is a slow multiplicative strategy: every step multiplies the generators
+        # down to the points of order ell, and pushes both generators through the isogeny
+        primes = []
+        for ell, e in sorted(factor(N), key=lambda f: (f[0] != 3, f[0])):
+            primes += [ell] * e
+
+        self._steps = []
+        S = domain
+        G = [K1, K2]
+        M = N
+        for ell in primes:
+            M //= ell
+            phi = S.prime_isogeny([M * Gi for Gi in G])
+            self._steps.append(phi)
+            S = phi.codomain()
+            if M > 1:
+                # the generators are in the kernel after the last step, nothing to push
+                G = [phi(Gi) for Gi in G]
+        self._codomain = S
+
+    def prime_steps(self):
+        """
+        Return the prime isogenies this isogeny is composed of, in the order they are applied.
+        """
+        return list(self._steps)
+
+    def kernel(self):
+        """
+        Return the N^2 - 1 non-zero points of the kernel, as points of the domain, the generators first.
+        """
+        K1, K2 = self._generators
+        N = self._N
+        return [K1, K2] + [i*K1 + j*K2 for i in range(N) for j in range(N) if (i, j) not in [(0, 0), (1, 0), (0, 1)]]
+
+    def degree(self):
+        """
+        Return the degree of `self`.
+        """
+        return self._N**2
+
+    def _evaluate(self, P):
+        """
+        Return the image of the point P of the domain.
+        """
+        for phi in self._steps:
+            P = phi(P)
+        return P
+
+    def _repr_(self):
+        """
+        String representation.
+        """
+        return f"({self._N},{self._N})-isogeny\n domain: " + str(self.domain()) + "\n codomain: " + str(self.codomain())
+
+
+def isogeny_from_kernel(domain, kernel):
+    """
+    The (N,N)-isogeny of the surface `domain` with kernel generated by kernel = [K1, K2], both of order N:
+    a prime isogeny if N is prime, otherwise a composition of prime isogenies.
+    """
+    if len(kernel) != 2:
+        raise NotImplementedError("only kernels with two generators are implemented")
+    kernel = [domain(K._coords) for K in kernel]
+    N = kernel[0].order()
+    if N == 1 or is_prime(N):
+        return AbelianSurfaceHessianIsogeny(domain, kernel)
+    return AbelianSurfaceHessianCompositeIsogeny(domain, kernel)

@@ -8,6 +8,7 @@ done:
  - cubical arithmetic
  - general n-pairings, both Tate and Weil
  - (2,2)-isogenies (see below)
+ - (ell,ell)-isogenies H.isogeny([K1, K2]) for ell = 2 and primes ell > 3 (see below; ell = 5, 7 tested)
 
 low hanging fruit
  - simplyify canonical_isogeny
@@ -19,7 +20,8 @@ more difficult
  - prove addition on H
  - morphism between H.jacobian() and H
  - given hyperell curve C, return Hessian
- - complete (ell, ell)-isogenies
+ - (ell, ell)-isogenies for the remaining cases: ell = 3, composite ell, kernels that are not rational
+   over the base field (see "(ell,ell)-isogenies" below)
 
 (2,2)-isogenies (mostly done!):
  - ensure complete functionality, e.g. given kernel K on odd model H, move to the right even model J, map K, compute J/K (done)
@@ -29,13 +31,70 @@ more difficult
    never (0 of 90). Unexplained, maybe an extra automorphism; so "odd origin never works" is only generic
  - some chains have a degenerate (product of elliptic curves) Richelot codomain, returns error with all zeroes
 
+(ell,ell)-isogenies (hessian_isogenies_dim2.py: excellent_kernel_lifts, relative_lifts, cubical_trace; done for
+ell = 2 and primes ell > 3, tests/test_isogeny.sage (2,2), tests/test_isogeny_55.sage, Examples/Example_isogenies.sage (7,7)):
+ - formula: f(P~) = sum over g in ker of (P~ + g~)^ell, and for P = 0~ the theta null point of the codomain
+ - lifts: three excellent lifts of K1, K2 and D = K1 - K2, then the whole ell x ell grid of the lifts of
+   P + i*K1 + j*K2 by cubical additions (cADD(P+x, g, P+d) = P+new). The same recursion for P = 0~ (excellent lifts,
+   sigma = 1) and for a point P (relative lifts)
+ - no roots: the relative lift of P+g is mu*(P+g) with mu^ell = lam, a root we often can't take (about 4 of 5 lam are not
+   an ell-th power for ell = 5). We only need ell-th powers, so every lift is a pair (point, sigma) with s^ell = sigma,
+   sigma = lam for the three starting points and sigma_new = sigma_a^2 / sigma_c in the recursion (cADD has degree
+   2 in the first and -1 in the difference argument)
+ - kernel inconsistency: for ell > 3 there is none. ell*P~ = 0~ pins the excellent lift up to mu_(ell^2), but
+   (ell+1)*P~ = P~ cuts it down to mu_ell, which an ell-th power does not see. The grid from three excellent lifts
+   closes up, satisfies cADD(g~, h~, (g-h)~) = (g+h)~ for all g, h, and its lifts are the excellent lifts of the points
+   (up to mu_ell); even the lift of D can be rescaled by mu_ell
+ - ell = 2 is the one special case: only mu_4 is left (squares see the sign), and K1 + K2 = K1 - K2, so the lift of
+   (1,1) has to be a fixed point t*PD = cADD(s*PK1, K2, t*PD), i.e. t^2 = lam1 * rho with rho = +-1. This is the sign
+   defect of the old code; with this branch the unified code agrees with the old cubical_22 on all 15 kernels
+ - ell = 2 is also the only case where the parity matters (odd 2-torsion has no canonical lift): there we translate
+   to an even model H_S first (hidden), for ell > 3 the formula runs on H itself, and the codomain is the chain's H'
+   exactly (same Hessian coefficients), no translation c involved
+ - the excellent lifts are computed once in __init__ (self._lifts) and reused in every evaluation
+ - the codomain is built with the omega of the domain for every ell; the chain's H' has omega^ell (ell = 2 mod 3
+   twists it), but == and the pairing test e_n(f x, f y) = e_n(x, y)^ell hold anyway; not understood why, check
+ - tested: ell = 5 against the commuting square (E1 x E2 -> H, eps = eps1 x eps2 of degree (5,5), Psi to H'), p = 4*5*3^k - 1,
+   codomain == H', f o Phi = Psi o eps, hom, kernel, e_4(fx, fy) = e_4(x, y)^5; ell = 7 in Example_isogenies. NB the images
+   of 3-torsion points of E1 x E2 span an isotropic subgroup of H[3], so use 4-torsion for pairing tests
+ - ell = 3 is in the same class but does not use the trace (excellent_lift raises for 3-torsion): _init_33 decomposes
+   the generators in the canonical basis of H[3] as <P1 + a Q1 + b Q2, P2 + b Q1 + c Q2> (27 of the 40 maximal
+   isotropic subgroups, a 2 x 4 matrix [A | B] over F_3 with A invertible, S = A^-1 B symmetric), lifts them to
+   9-torsion points from H.covering_basis() and calls compute_isogeny_chain with n = 1. Every choice of the lifts
+   gives a valid isogeny (kernel exactly K, hom) but another Hessian model of the same codomain (same invariants, other
+   d, h): the images of the lifts are the level structure of the codomain. tests/test_isogeny_33.sage
+   todo: the 12 kernels that meet <Q1, Q2> (8 of them become transverse after a DFT, the 4 that also meet <P1, P2>
+   after a shear and a DFT), odd model, reducible codomain (needs auxP), kernels without rational 9-torsion
+ - open: composite ell (isotropic non-cyclic kernels), kernels that are
+   Galois stable but not rational (needs an extension field); excellent_lift needs a ell^2-th root, we never saw it fail
+   (probably structural for rational torsion) but there is no argument yet; kernel points or P + g with x00 = 0
+   (cadd then falls back on 3-torsion translations, never hit in the tests); a product codomain for ell > 2 is only
+   caught by the all-zero check, never seen; kernel() builds all ell^2 - 1 points in __init__ (fine for small ell)
+
+composite isogenies (H.isogeny([K1, K2]) with K1, K2 of order N, H.prime_isogeny for N prime; hessian_isogenies_dim2.py,
+AbelianSurfaceHessianCompositeIsogeny; tests/test_isogeny_composite.sage (N = 6, 9, 12, 18, 27), tests/test_isogeny_55.sage (N = 10, 15))
+ - done: per prime factor (with multiplicity) a prime isogeny with kernel (M/ell)*K1, (M/ell)*K2, M the current order of the
+   generators, then both generators are pushed through (not after the last step). Order: all (3,3)-steps first, then the
+   other primes 2, 5, 7, ... For N prime H.isogeny returns the prime isogeny itself
+ - the composite codomain is only determined up to the models the prime steps pick (hidden translations for ell = 2,
+   lifts for ell = 3); N = 10 has the same invariants as the chain's H' in the commuting square
+ - TODO (speed): the (3,3)-steps can be optimised with radical chains
+ - TODO (speed): for the other primes an optimal strategy instead of the slow multiplicative one (every step multiplies
+   the generators down by scalar multiplication and pushes both full generators through)
+ - not implemented, raise a NotImplementedError (all noted above): the 13 (3,3)-kernels that meet <Q1, Q2>, which can
+   also happen for later (3,3)-steps of a random kernel; odd model for ell = 3; kernels without rational 9-torsion;
+   a codomain that is a product of elliptic curves in some step; a kernel that is not rational over the base field;
+   N with an ell-part where the group generated is not (Z/N)^2 (then the prime step refuses)
+ - untested: the 2-primary and 3-primary parts together with ell = 5 and 7 in one kernel (N = 30, 70, ...), composite kernels where
+   the pushed generators hit the chain's trouble spots (x00 = 0)
+
 edge cases in addition (see restructure_hessian_classes.md, "Edge cases in addition")
  - (done) P + P on the odd model went through the random-S fallback in __add__; now the 3-torsion translation
  - __add__ on a product surface still has the random-S fallback when the Segre formula gives zero ("strange bug")
    and the self == other case; same idea should apply, but not looked at yet
 
 cleanup / things to look at
- - README does not list Example_22-isogenies and Example_odd-model yet; the regression-check list in
+ - README does not list Example_22-isogenies, Example_isogenies and Example_odd-model yet; the regression-check list in
    restructure_hessian_classes.md still names the old paths
  - tests/ (run with tests/run_all.sh, --examples to include the Examples, SEED=n, TIMEOUT=s): add a test
    whenever new core functionality lands; Example_n-pairings is not run by it (slow)

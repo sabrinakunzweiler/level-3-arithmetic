@@ -341,17 +341,26 @@ class HessianCore(AlgebraicScheme_subscheme_projective):
 
         return AbelianSurfaceHessianFormHom(self, [], "negation")
 
-    def isogeny(self, kernel):
+    def prime_isogeny(self, kernel):
         """
-        Return the isogeny with the given kernel, as generators of a subgroup of self.
-
-        Implemented are (ell,ell)-isogenies for ell = 2 and primes ell > 3: kernel = [K1, K2] with K1, K2
-        of order ell, generating a maximal isotropic subgroup of self[ell]. For the (3,3)-isogeny see
-        `canonical_isogeny`.
+        Return the (ell,ell)-isogeny with the given kernel, ell prime: kernel = [K1, K2] with K1, K2 of order ell,
+        generating a maximal isotropic subgroup of self[ell]. For ell = 3 only the kernels
+        <P1 + a Q1 + b Q2, P2 + b Q1 + c Q2> in the canonical basis (see `canonical_basis`) of the even
+        model, for the canonical (3,3)-isogeny see `canonical_isogeny`.
         """
         from hessian_isogenies_dim2 import AbelianSurfaceHessianIsogeny
 
         return AbelianSurfaceHessianIsogeny(self, kernel)
+
+    def isogeny(self, kernel):
+        """
+        Return the (N,N)-isogeny with the given kernel: kernel = [K1, K2] with K1, K2 of order N, generating
+        a maximal isotropic subgroup of self[N]. For N prime this is `prime_isogeny`, otherwise the composition
+        of the prime isogenies of the prime factors of N.
+        """
+        from hessian_isogenies_dim2 import isogeny_from_kernel
+
+        return isogeny_from_kernel(self, kernel)
 
     def is_product(self):
         if self.is_irreducible():

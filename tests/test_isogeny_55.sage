@@ -108,6 +108,48 @@ assert phi(X).weil_pairing(phi(Y), 4) == X.weil_pairing(Y, 4)^5
 print("e_4(f x, f y) = e_4(x, y)^5")
 
 
+# ---------------------------------------------------------------- composite: H.isogeny([K1, K2]) with N = 10 and 15
+
+# N = 10: a cyclic isogeny of degree 10 on each factor, against its own commuting square
+while True:
+    try:
+        S1 = ((p + 1) // 10) * E1.random_element()
+        S2 = ((p + 1) // 10) * E2.random_element()
+        if S1.order() != 10 or S2.order() != 10:
+            continue
+        e1, e2 = E1.isogeny(S1), E2.isogeny(S2)
+        Psi10, _, _, _ = compute_33_chain(e1.codomain(), e2.codomain(), e1(P1), e2(P2), e1(Q1), e2(Q2), k, a, b, c)
+        if not Psi10.codomain().is_irreducible():
+            continue
+    except (ValueError, ZeroDivisionError, ArithmeticError, AssertionError):
+        continue
+    break
+G1 = Phi(A([H2.zero(), H1.map_point(S1)]))
+G2 = Phi(A([H2.map_point(S2), H1.zero()]))
+phi10 = H.isogeny([G1, G2])
+assert [s._ell for s in phi10.prime_steps()] == [2, 5] and phi10.degree() == 100
+assert phi10.codomain().absolute_invariants() == Psi10.codomain().absolute_invariants()
+assert phi10(G1).is_zero() and phi10(G2).is_zero() and phi10(2*G1 + 7*G2).is_zero()
+assert phi10(X + Y) == phi10(X) + phi10(Y)
+# e_3(f x, f y) = e_3(x, y)^10 for the canonical 3-torsion points
+T1_, T2_, U1_, U2_ = H.canonical_basis()
+assert phi10(T1_).weil_pairing(phi10(U1_), 3) == T1_.weil_pairing(U1_, 3)^10
+print("N = 10: codomain as in the commuting square")
+
+# N = 15: the 5-part, and a 3-part <P1 + a Q1 + b Q2, P2 + b Q1 + c Q2>
+for (a3, b3, c3) in [(0, 0, 0), (1, 2, 1)]:
+    G1 = K1 + T1_ + a3*U1_ + b3*U2_
+    G2 = K2 + T2_ + b3*U1_ + c3*U2_
+    phi15 = H.isogeny([G1, G2])
+    assert [s._ell for s in phi15.prime_steps()] == [3, 5] and phi15.degree() == 225
+    assert all(phi15(i*G1 + j*G2).is_zero() for i in range(15) for j in range(0, 15, 5))
+    assert phi15(G1).is_zero() and phi15(G2).is_zero()
+    assert phi15(X + Y) == phi15(X) + phi15(Y)
+    # e_4(f x, f y) = e_4(x, y)^15 for the 4-torsion points from before
+    assert phi15(X).weil_pairing(phi15(Y), 4) == X.weil_pairing(Y, 4)^15
+print("N = 15: kernel, homomorphism, pairing")
+
+
 # ---------------------------------------------------------------- bad kernels
 
 # not isotropic: another 5-torsion point of E1 with e_5(T1, S1) != 1, over the same T2-part
